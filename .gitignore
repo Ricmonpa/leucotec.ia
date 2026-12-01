@@ -37,3 +37,11 @@ dist-ssr
 *.xls
 *.docx
 *.doc
+
+# Llaves y credenciales. El repositorio es publico: una llave de paqueteria
+# o de cualquier API aqui le permite a cualquiera generar cargos a nombre de
+# Grupo Leucotec. Las llaves viven en variables de entorno de Vercel y en las
+# propiedades del script de Sheets, nunca en el codigo.
+.env
+.env.*
+!.env.example
