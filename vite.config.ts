@@ -33,22 +33,17 @@ function apiEnDesarrollo(): Plugin {
 
         try {
           const modulo = await servidor.ssrLoadModule(`.${ruta}.ts`)
-          const manejador = modulo.default as (p: Request) => Promise<Response>
+          const manejador = modulo.default as (p: unknown, r: unknown) => Promise<void>
 
-          const cuerpo: Buffer[] = []
-          for await (const trozo of peticion) cuerpo.push(trozo as Buffer)
+          const trozos: Buffer[] = []
+          for await (const trozo of peticion) trozos.push(trozo as Buffer)
+          const crudo = Buffer.concat(trozos).toString('utf8')
 
-          const r = await manejador(
-            new Request(`http://local${peticion.url}`, {
-              method: peticion.method,
-              headers: peticion.headers as Record<string, string>,
-              body: cuerpo.length ? Buffer.concat(cuerpo) : undefined,
-            }),
-          )
+          // Vercel le entrega el cuerpo ya interpretado a la funcion. Aqui se
+          // hace lo mismo para que la funcion corra igual en local.
+          ;(peticion as unknown as { body?: unknown }).body = crudo ? JSON.parse(crudo) : undefined
 
-          respuesta.statusCode = r.status
-          r.headers.forEach((valor, clave) => respuesta.setHeader(clave, valor))
-          respuesta.end(await r.text())
+          await manejador(peticion, respuesta)
         } catch (fallo) {
           servidor.config.logger.error(`api ${ruta}: ${String(fallo)}`)
           respuesta.statusCode = 500

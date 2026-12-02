@@ -40,12 +40,19 @@ interface Peticion {
   paqueterias?: string[];
 }
 
-function error(mensaje: string, codigo = 400): Response {
-  return new Response(JSON.stringify({ error: mensaje }), {
-    status: codigo,
-    headers: { 'Content-Type': 'application/json' },
-  });
+/**
+ * Lo que la funcion contesta. Se devuelve como dato y no como respuesta ya
+ * armada para poder probar la logica sin levantar un servidor.
+ */
+interface Respuesta {
+  codigo: number;
+  datos: unknown;
 }
+
+const error = (mensaje: string, codigo = 400): Respuesta => ({
+  codigo,
+  datos: { error: mensaje },
+});
 
 function domicilioValido(d: unknown): d is Domicilio {
   if (!d || typeof d !== 'object') return false;
@@ -55,8 +62,34 @@ function domicilioValido(d: unknown): d is Domicilio {
   );
 }
 
-export default async function handler(request: Request): Promise<Response> {
-  if (request.method !== 'POST') return error('Usa POST.', 405);
+/**
+ * Peticion y respuesta tal como las entrega Vercel en el runtime de Node.
+ *
+ * Se usa la firma clasica a proposito. La firma moderna, con Request y
+ * Response del estandar web, fallo en produccion con
+ * FUNCTION_INVOCATION_FAILED: la funcion ni siquiera arrancaba. Esta otra es
+ * la que el runtime acepta siempre.
+ */
+interface PeticionNode {
+  method?: string;
+  headers: Record<string, string | string[] | undefined>;
+  body?: unknown;
+}
+
+interface RespuestaNode {
+  statusCode: number;
+  setHeader(nombre: string, valor: string): void;
+  end(cuerpo: string): void;
+}
+
+const encabezado = (p: PeticionNode, nombre: string): string => {
+  const v = p.headers[nombre] ?? p.headers[nombre.toLowerCase()];
+  return Array.isArray(v) ? (v[0] ?? '') : (v ?? '');
+};
+
+/** Toda la logica, sin saber de servidores. */
+export async function cotizarFlete(peticion: PeticionNode): Promise<Respuesta> {
+  if ((peticion.method || '').toUpperCase() !== 'POST') return error('Usa POST.', 405);
 
   // La hoja de calculo consulta desde el servidor de Google y puede guardar
   // una clave; el navegador no, porque cualquier cosa que lleve el navegador
@@ -65,9 +98,10 @@ export default async function handler(request: Request): Promise<Response> {
   // guias ni mueve saldo, asi que el riesgo es que alguien copie precios.
   const clave = process.env.CLAVE_FLETE;
   if (clave) {
-    const origen = request.headers.get('origin') || '';
-    const nuestra = origen.endsWith('leucotec.ia.potenttial.site') || origen.startsWith('http://localhost');
-    if (!nuestra && request.headers.get('x-clave-flete') !== clave) {
+    const origen = encabezado(peticion, 'origin');
+    const nuestra =
+      origen.endsWith('leucotec.ia.potenttial.site') || origen.startsWith('http://localhost');
+    if (!nuestra && encabezado(peticion, 'x-clave-flete') !== clave) {
       return error('Esta consulta necesita autorizacion.', 401);
     }
   }
@@ -78,7 +112,11 @@ export default async function handler(request: Request): Promise<Response> {
 
   let cuerpo: Peticion;
   try {
-    cuerpo = (await request.json()) as Peticion;
+    cuerpo =
+      typeof peticion.body === 'string'
+        ? (JSON.parse(peticion.body) as Peticion)
+        : (peticion.body as Peticion);
+    if (!cuerpo || typeof cuerpo !== 'object') throw new Error('vacío');
   } catch {
     return error('El cuerpo de la petición no es JSON válido.');
   }
@@ -172,8 +210,9 @@ export default async function handler(request: Request): Promise<Response> {
   const evaluacion = evaluaOpciones(tarifas, caja);
   const ahora = new Date();
 
-  return new Response(
-    JSON.stringify({
+  return {
+    codigo: 200,
+    datos: {
       // El flete tiene hora. La pantalla no puede imprimir una cotizacion sin
       // decir cuando se calculo, ni reusar un monto viejo al enviarla.
       consultadoEn: ahora.toISOString(),
@@ -190,7 +229,16 @@ export default async function handler(request: Request): Promise<Response> {
       viables: evaluacion.viables,
       descartadas: evaluacion.descartadas,
       sinRespuesta,
-    }),
-    { status: 200, headers: { 'Content-Type': 'application/json' } },
-  );
+    },
+  };
+}
+
+export default async function handler(
+  peticion: PeticionNode,
+  respuesta: RespuestaNode,
+): Promise<void> {
+  const r = await cotizarFlete(peticion);
+  respuesta.statusCode = r.codigo;
+  respuesta.setHeader('Content-Type', 'application/json');
+  respuesta.end(JSON.stringify(r.datos));
 }
