@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CAJAS_CALIFICADAS } from './empaquesEnvio';
-import { evaluaOpciones, horasEstimadas, mejorOpcion, normalizaTarifa } from './fleteEnvia';
+import {
+  evaluaOpciones,
+  horasEstimadas,
+  leyendaVigencia,
+  mejorOpcion,
+  momentoDeConsulta,
+  normalizaTarifa,
+} from './fleteEnvia';
 import { TARIFAS_CAJA4, TARIFAS_CAJA6 } from './__fixtures__/tarifasMerida';
 
 describe('horas estimadas', () => {
@@ -81,5 +88,23 @@ describe('avisos para el vendedor', () => {
       (o) => o.pesoAplicado === 'volumetric',
     );
     expect(porVolumen.length).toBeGreaterThan(0);
+  });
+});
+
+describe('vigencia del flete', () => {
+  // 1 de diciembre de 2026, 18:40 hora del centro de Mexico, en UTC.
+  const momento = new Date('2026-12-02T00:40:00Z');
+
+  it('expresa la hora en horario del centro de Mexico, no en UTC', () => {
+    const texto = momentoDeConsulta(momento);
+    expect(texto).toContain('1 de diciembre de 2026');
+    expect(texto).toContain('18:40');
+  });
+
+  it('la leyenda dice cuando se calculo y que se vuelve a calcular al enviar', () => {
+    const leyenda = leyendaVigencia(momento);
+    expect(leyenda).toContain('1 de diciembre de 2026');
+    expect(leyenda).toContain('hora de corte');
+    expect(leyenda).toContain('se vuelve a calcular al enviar');
   });
 });

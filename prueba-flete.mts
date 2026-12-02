@@ -30,6 +30,8 @@ const r = await handler(new Request('http://local/api/flete', {
 }));
 const d = await r.json();
 console.log('HTTP', r.status);
+console.log('CONSULTADO:', d.consultadoEnTexto);
+console.log('LEYENDA:', d.leyendaVigencia);
 if (d.error) console.log('ERROR:', d.error);
 console.log('CAJA ELEGIDA:', d.caja?.nombre, '| venta $' + d.caja?.precioVenta, '|', d.caja?.horasCadenaFrio + 'h |', d.caja?.pesoKg + 'kg', d.caja?.medidasCm?.join('x'));
 console.log('SUGERIDA:', d.sugerida && (d.sugerida.servicio + ' $' + d.sugerida.precio + ' ' + d.sugerida.textoEntrega + ' (' + d.sugerida.horasEstimadas + 'h)'));

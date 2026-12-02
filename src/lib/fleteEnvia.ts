@@ -115,7 +115,7 @@ export function evaluaOpciones(
   for (const t of tarifas) {
     const opcion = normalizaTarifa(t);
     if (opcion.precio <= 0) {
-      descartadas.push({ opcion, motivo: 'La paqueteria no devolvio precio.' });
+      descartadas.push({ opcion, motivo: 'La paquetería no devolvió precio.' });
       continue;
     }
     if (opcion.horasEstimadas > caja.horasCadenaFrio) {
@@ -123,8 +123,8 @@ export function evaluaOpciones(
       descartadas.push({
         opcion,
         motivo:
-          `Tarda hasta ${dias} dias y la ${caja.nombre} sostiene la cadena de ` +
-          `frio ${caja.horasCadenaFrio} horas. El biologico llegaria fuera de rango.`,
+          `Tarda hasta ${dias} días y la ${caja.nombre} sostiene la cadena de ` +
+          `frío ${caja.horasCadenaFrio} horas. El biológico llegaría fuera de rango.`,
       });
       continue;
     }
@@ -143,4 +143,54 @@ export function evaluaOpciones(
  */
 export function mejorOpcion(evaluacion: EvaluacionFlete): OpcionFlete | null {
   return evaluacion.viables[0] ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Vigencia del flete.
+//
+// Las tarifas y los tiempos de entrega cambian durante el dia. El 1 de
+// diciembre de 2026 se comprobo en vivo: por la maniana, Paquetexpress a
+// Merida decia 1 a 2 dias y pasaba el filtro a $209; por la tarde, pasada la
+// hora de corte, la misma consulta decia 3 dias y quedaba descartada por
+// cadena de frio. No es que cambie el precio nada mas: cambia si el envio es
+// seguro o no.
+//
+// Por eso toda cotizacion con flete sale con la hora en que se calculo, y por
+// eso el flete se vuelve a consultar al enviar la cotizacion al cliente. Un
+// numero calculado en la maniana y enviado en la tarde puede ser un envio que
+// ya no llega a tiempo.
+// ---------------------------------------------------------------------------
+
+const ZONA_HORARIA = 'America/Mexico_City';
+
+/**
+ * Fecha y hora de la consulta, en hora del centro de Mexico.
+ *
+ * En formato de 24 horas a proposito: de este dato depende si un envio llega
+ * dentro de la cadena de frio, y un "6:40" sin a.m. ni p.m. bien leido es un
+ * error de doce horas.
+ */
+export function momentoDeConsulta(fecha: Date = new Date()): string {
+  const f = new Intl.DateTimeFormat('es-MX', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: ZONA_HORARIA,
+  }).format(fecha);
+  return `${f} h`;
+}
+
+/**
+ * Leyenda que acompania al flete en la cotizacion impresa. No es un adorno
+ * legal: es lo que le avisa al cliente que ese monto tiene hora.
+ */
+export function leyendaVigencia(fecha: Date = new Date()): string {
+  return (
+    `Flete cotizado el ${momentoDeConsulta(fecha)}. Las tarifas y los tiempos de ` +
+    'entrega de las paqueterías cambian durante el día según su hora de corte, ' +
+    'por lo que el monto se vuelve a calcular al enviar esta cotización.'
+  );
 }

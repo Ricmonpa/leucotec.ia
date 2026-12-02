@@ -13,7 +13,7 @@
 // ---------------------------------------------------------------------------
 
 import { CAJAS_CALIFICADAS, cajaParaPedido } from '../src/lib/empaquesEnvio';
-import { evaluaOpciones, mejorOpcion } from '../src/lib/fleteEnvia';
+import { evaluaOpciones, leyendaVigencia, mejorOpcion, momentoDeConsulta } from '../src/lib/fleteEnvia';
 import type { TarifaCruda } from '../src/lib/fleteEnvia';
 
 /** Las tres que usa Leucotec, mas Paquetexpress, que en la prueba salio mas barata. */
@@ -60,17 +60,17 @@ export default async function handler(request: Request): Promise<Response> {
 
   const token = process.env.ENVIA_TOKEN;
   const base = process.env.ENVIA_BASE_URL || 'https://api.envia.com';
-  if (!token) return error('Falta configurar el token de la paqueteria.', 500);
+  if (!token) return error('Falta configurar el token de la paquetería.', 500);
 
   let cuerpo: Peticion;
   try {
     cuerpo = (await request.json()) as Peticion;
   } catch {
-    return error('El cuerpo de la peticion no es JSON valido.');
+    return error('El cuerpo de la petición no es JSON válido.');
   }
 
   if (!domicilioValido(cuerpo.origen) || !domicilioValido(cuerpo.destino)) {
-    return error('Origen y destino necesitan codigo postal, estado, ciudad y colonia.');
+    return error('Origen y destino necesitan código postal, estado, ciudad y colonia.');
   }
   if (!Number.isInteger(cuerpo.piezas) || cuerpo.piezas < 1) {
     return error('Las piezas deben ser un entero mayor que cero.');
@@ -83,13 +83,13 @@ export default async function handler(request: Request): Promise<Response> {
   if (!caja) {
     return error(
       `No hay una sola caja que alcance para ${cuerpo.piezas} piezas de ${cuerpo.vacuna}. ` +
-        'Ese pedido tiene que partirse en varias cajas y esa regla todavia no esta definida.',
+        'Ese pedido tiene que partirse en varias cajas y esa regla todavía no está definida.',
       422,
     );
   }
   if (cuerpo.porPaqueteria && !caja.aptaParaPaqueteria) {
     return error(
-      `La ${caja.nombre} no se puede mandar por paqueteria: solo sostiene la cadena de frio ` +
+      `La ${caja.nombre} no se puede mandar por paquetería: sólo sostiene la cadena de frío ` +
         `${caja.horasCadenaFrio} horas.`,
       422,
     );
@@ -151,14 +151,20 @@ export default async function handler(request: Request): Promise<Response> {
     }
     sinRespuesta.push({
       paqueteria: nombre,
-      motivo: r.value.error?.message || 'No devolvio tarifas para este envio.',
+      motivo: r.value.error?.message || 'No devolvió tarifas para este envío.',
     });
   });
 
   const evaluacion = evaluaOpciones(tarifas, caja);
+  const ahora = new Date();
 
   return new Response(
     JSON.stringify({
+      // El flete tiene hora. La pantalla no puede imprimir una cotizacion sin
+      // decir cuando se calculo, ni reusar un monto viejo al enviarla.
+      consultadoEn: ahora.toISOString(),
+      consultadoEnTexto: momentoDeConsulta(ahora),
+      leyendaVigencia: leyendaVigencia(ahora),
       caja: {
         nombre: caja.nombre,
         precioVenta: caja.precioVenta,
