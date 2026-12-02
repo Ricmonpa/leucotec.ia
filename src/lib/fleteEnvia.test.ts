@@ -58,7 +58,11 @@ describe('Caja 4 a Merida, 48 horas de autonomia', () => {
 
   it('sugiere la mas barata de las que si llegan', () => {
     const mejor = mejorOpcion(evaluacion)!;
-    expect(mejor.precio).toBe(209);
+    // Hay una Paquetexpress de $209, pero obliga a llevar la caja a sucursal.
+    // La de $211 se llama exactamente igual y es puerta a puerta: dos pesos
+    // mas por no mover a nadie.
+    expect(mejor.precio).toBe(211);
+    expect(mejor.puertaAPuerta).toBe(true);
     expect(mejor.paqueteria.toLowerCase()).toContain('paquetexpress');
   });
 });
@@ -78,9 +82,32 @@ describe('Caja 6 a Merida, 82.9 horas de autonomia', () => {
 });
 
 describe('avisos para el vendedor', () => {
-  it('marca cuando hay que llevar la caja a una sucursal', () => {
-    const ocurre = TARIFAS_CAJA4.find((t) => t.dropOff === 1)!;
-    expect(normalizaTarifa(ocurre).recoleccionADomicilio).toBe(false);
+  it('distingue quien se mueve en cada modalidad', () => {
+    const puerta = TARIFAS_CAJA4.find((t) => t.dropOff === 0)!;
+    const llevaLeucotec = TARIFAS_CAJA4.find((t) => t.dropOff === 1)!;
+    const recogeCliente = TARIFAS_CAJA4.find((t) => t.dropOff === 2)!;
+    expect(normalizaTarifa(puerta).modalidad).toBe('puerta a puerta');
+    expect(normalizaTarifa(llevaLeucotec).modalidad).toBe('Leucotec lleva a sucursal');
+    expect(normalizaTarifa(recogeCliente).modalidad).toBe('el cliente recoge en sucursal');
+  });
+
+  it('no sugiere nada que obligue a mover a alguien', () => {
+    const evaluacion = evaluaOpciones(TARIFAS_CAJA4, CAJAS_CALIFICADAS.caja4);
+    expect(evaluacion.viables.every((o) => o.puertaAPuerta)).toBe(true);
+    // La de sucursal era la mas barata de las que llegaban a tiempo: $368
+    // contra $395 puerta a puerta. Veintisiete pesos no pagan la gasolina, el
+    // tiempo de una persona y las horas de cadena de frio que cuesta.
+    const descartadaPorSucursal = evaluacion.descartadas.find((d) => d.opcion.precio === 368);
+    expect(descartadaPorSucursal).toBeDefined();
+    expect(descartadaPorSucursal!.motivo).toContain('mover a una persona de Leucotec');
+    expect(mejorOpcion(evaluacion)!.precio).toBe(211);
+  });
+
+  it('las deja pasar solo si alguien lo pide a proposito', () => {
+    const conSucursal = evaluaOpciones(TARIFAS_CAJA4, CAJAS_CALIFICADAS.caja4, {
+      permitirSucursal: true,
+    });
+    expect(mejorOpcion(conSucursal)!.precio).toBe(209);
   });
 
   it('dice cuando cobraron por volumen y no por peso real', () => {

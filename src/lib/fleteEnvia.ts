@@ -49,8 +49,15 @@ export interface OpcionFlete {
   /** Peor caso en horas. Es lo que se compara contra la cadena de frio. */
   horasEstimadas: number;
   textoEntrega: string;
-  /** false cuando Leucotec tiene que llevar la caja a una sucursal. */
-  recoleccionADomicilio: boolean;
+  /**
+   * Quien se mueve. Lo informa la paqueteria en `dropOff`:
+   *   0 -> nadie, la paqueteria recoge y entrega a domicilio
+   *   1 -> Leucotec lleva la caja a una sucursal
+   *   2 -> el cliente va a recogerla a una sucursal
+   */
+  modalidad: 'puerta a puerta' | 'Leucotec lleva a sucursal' | 'el cliente recoge en sucursal';
+  /** Atajo: true solo cuando nadie tiene que moverse. */
+  puertaAPuerta: boolean;
   /** "volumetric" cuando cobraron por volumen y no por peso real. */
   pesoAplicado?: string;
 }
@@ -85,7 +92,15 @@ export function horasEstimadas(t: TarifaCruda): number {
   return Math.max(horasTexto, horasFecha);
 }
 
+const MODALIDADES = {
+  0: 'puerta a puerta',
+  1: 'Leucotec lleva a sucursal',
+  2: 'el cliente recoge en sucursal',
+} as const;
+
 export function normalizaTarifa(t: TarifaCruda): OpcionFlete {
+  const codigo = (t.dropOff ?? 0) as 0 | 1 | 2;
+  const modalidad = MODALIDADES[codigo] ?? MODALIDADES[0];
   return {
     paqueteria: t.carrierDescription || t.carrier || 'sin nombre',
     servicio: t.serviceDescription || t.service || 'sin nombre',
@@ -94,7 +109,8 @@ export function normalizaTarifa(t: TarifaCruda): OpcionFlete {
     moneda: t.currency || 'MXN',
     horasEstimadas: horasEstimadas(t),
     textoEntrega: t.deliveryEstimate || '',
-    recoleccionADomicilio: (t.dropOff ?? 0) === 0,
+    modalidad,
+    puertaAPuerta: codigo === 0,
     pesoAplicado: t.packageDetails?.details?.[0]?.appliedWeightType,
   };
 }
@@ -108,6 +124,7 @@ export function normalizaTarifa(t: TarifaCruda): OpcionFlete {
 export function evaluaOpciones(
   tarifas: TarifaCruda[],
   caja: CajaCalificada,
+  { permitirSucursal = false }: { permitirSucursal?: boolean } = {},
 ): EvaluacionFlete {
   const viables: OpcionFlete[] = [];
   const descartadas: OpcionDescartada[] = [];
@@ -128,6 +145,20 @@ export function evaluaOpciones(
       });
       continue;
     }
+    if (!permitirSucursal && !opcion.puertaAPuerta) {
+      descartadas.push({
+        opcion,
+        motivo:
+          opcion.modalidad === 'Leucotec lleva a sucursal'
+            ? 'Obliga a llevar la caja a una sucursal. El reloj de la cadena de frío ' +
+              'empieza al cerrar la caja, no al recogerla: el traslado y la espera en ' +
+              `mostrador se comen horas de las ${caja.horasCadenaFrio} que aguanta la ` +
+              `${caja.nombre}, y hay que mover a una persona de Leucotec.`
+            : 'El cliente tendría que ir a recogerla a una sucursal, y la caja espera ' +
+              'en el mostrador mientras la cadena de frío sigue corriendo.',
+      });
+      continue;
+    }
     viables.push(opcion);
   }
 
@@ -138,8 +169,9 @@ export function evaluaOpciones(
 
 /**
  * La opcion que se le sugiere al vendedor: la mas barata que si llega a
- * tiempo. Devuelve null cuando ninguna paqueteria alcanza, que es una
- * respuesta legitima y significa que ese envio no se puede mandar asi.
+ * tiempo y que no obliga a nadie a moverse. Devuelve null cuando ninguna
+ * paqueteria alcanza, que es una respuesta legitima y significa que ese envio
+ * no se puede mandar asi.
  */
 export function mejorOpcion(evaluacion: EvaluacionFlete): OpcionFlete | null {
   return evaluacion.viables[0] ?? null;

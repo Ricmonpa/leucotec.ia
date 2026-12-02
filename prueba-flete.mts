@@ -36,7 +36,7 @@ if (d.error) console.log('ERROR:', d.error);
 console.log('CAJA ELEGIDA:', d.caja?.nombre, '| venta $' + d.caja?.precioVenta, '|', d.caja?.horasCadenaFrio + 'h |', d.caja?.pesoKg + 'kg', d.caja?.medidasCm?.join('x'));
 console.log('SUGERIDA:', d.sugerida && (d.sugerida.servicio + ' $' + d.sugerida.precio + ' ' + d.sugerida.textoEntrega + ' (' + d.sugerida.horasEstimadas + 'h)'));
 console.log('VIABLES:');
-for (const o of d.viables ?? []) console.log('   $' + String(o.precio).padStart(8), o.horasEstimadas + 'h', o.servicio, o.recoleccionADomicilio ? '' : '(a sucursal)');
+for (const o of d.viables ?? []) console.log('   $' + String(o.precio).padStart(8), o.horasEstimadas + 'h', o.servicio, '(' + o.modalidad + ')');
 console.log('DESCARTADAS:');
 for (const x of d.descartadas ?? []) console.log('   $' + String(x.opcion.precio).padStart(8), x.opcion.servicio, '->', x.motivo);
 console.log('SIN RESPUESTA:', JSON.stringify(d.sinRespuesta));
