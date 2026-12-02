@@ -7,6 +7,12 @@
 //
 // Los kilometros son de ida nada mas. El regreso de la unidad no se le cobra
 // al cliente, asi que no se multiplica por dos.
+//
+// Los kilometros los captura el vendedor. Se decidio asi el 2 de diciembre de
+// 2026: calcular la distancia sola desde el domicilio del cliente exige un
+// servicio de mapas de paga, y se dejo fuera a proposito para que esta parte
+// cupiera en el alcance contratado. Si algun dia estorba, el unico cambio es
+// de donde sale el numero; todo lo que sigue aqui se queda igual.
 // ---------------------------------------------------------------------------
 
 /** Precio de venta por kilometro recorrido, sin IVA. */
@@ -24,7 +30,16 @@ export type ResultadoFleteLocal =
  * fuera del radio, porque entonces no es cuestion de cobrar mas caro: ese
  * envio tiene que irse por paqueteria y calcularse de otra forma.
  */
-export function fleteLocal(kilometros: number): ResultadoFleteLocal {
+export function fleteLocal(kilometros: number | null | undefined): ResultadoFleteLocal {
+  // El vendedor todavia no los captura. No es un error suyo ni un cero: es un
+  // dato que falta, y la cotizacion no puede cerrarse sin el.
+  if (kilometros === null || kilometros === undefined) {
+    return {
+      aplica: false,
+      kilometros: 0,
+      motivo: 'Falta capturar los kilómetros al destino para calcular el envío local.',
+    };
+  }
   if (!Number.isFinite(kilometros) || kilometros < 0) {
     return { aplica: false, kilometros, motivo: 'Los kilómetros deben ser un número positivo.' };
   }

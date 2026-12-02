@@ -25,6 +25,20 @@ describe('flete local con transporte propio', () => {
     if (!r.aplica) expect(r.motivo).toContain('paquetería');
   });
 
+  it('distingue un dato que falta de un dato invalido', () => {
+    const sinCapturar = fleteLocal(null);
+    expect(sinCapturar.aplica).toBe(false);
+    if (!sinCapturar.aplica) expect(sinCapturar.motivo).toContain('Falta capturar');
+    const indefinido = fleteLocal(undefined);
+    if (!indefinido.aplica) expect(indefinido.motivo).toContain('Falta capturar');
+  });
+
+  it('un destino a cero kilometros no cobra, pero si esta capturado', () => {
+    const r = fleteLocal(0);
+    expect(r.aplica).toBe(true);
+    if (r.aplica) expect(r.monto).toBe(0);
+  });
+
   it('rechaza kilometros invalidos', () => {
     expect(fleteLocal(-1).aplica).toBe(false);
     expect(fleteLocal(Number.NaN).aplica).toBe(false);
