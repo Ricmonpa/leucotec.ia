@@ -44,16 +44,20 @@ export interface Envio {
  * Domicilio del almacen desde donde sale la mercancia. Es el origen de todo
  * envio foraneo y no cambia de cotizacion en cotizacion.
  *
- * PENDIENTE: Leucotec no lo ha dado. Mientras este vacio, la consulta
- * automatica no puede correr y el vendedor cotiza con la celda manual. Se
- * deja a la vista en vez de inventar una direccion, porque un codigo postal
- * de origen equivocado devuelve tarifas equivocadas sin avisar.
+ * El codigo postal lo dio Leucotec el 2 de diciembre de 2026. Lo demas se
+ * deduce del propio codigo: los 03xxx son la alcaldia Benito Juarez de la
+ * Ciudad de Mexico.
+ *
+ * Se comprobo contra la paqueteria que la tarifa depende UNICAMENTE del
+ * codigo postal: con la colonia y la ciudad inventadas devolvio exactamente
+ * los mismos precios. Los demas campos tienen que ir llenos porque la API los
+ * exige, pero no mueven el resultado.
  */
 export const ORIGEN_ALMACEN: DestinoForaneo = {
-  postalCode: '',
-  state: '',
-  city: '',
-  district: '',
+  postalCode: '03230',
+  state: 'CMX',
+  city: 'Benito Juarez',
+  district: 'Benito Juarez',
 };
 
 export const origenConfigurado = (): boolean => ORIGEN_ALMACEN.postalCode.trim().length > 0;
@@ -130,6 +134,24 @@ export function esFallo(r: RespuestaFlete | FalloFlete): r is FalloFlete {
 }
 
 /**
+ * Rellena lo que la paquetería exige pero no usa.
+ *
+ * Está comprobado que la tarifa sale del código postal y de nada más. Estado,
+ * ciudad y colonia tienen que llegar con algo o la API responde 400, así que
+ * si el vendedor sólo capturó el código postal se completan aquí. Pedirle que
+ * teclee tres campos que no cambian el precio sería hacerle perder el tiempo.
+ */
+function completaDomicilio(d: DestinoForaneo): DestinoForaneo {
+  const oSinVacios = (v: string, porOmision: string) => (v.trim() ? v.trim() : porOmision);
+  return {
+    postalCode: d.postalCode.trim(),
+    state: oSinVacios(d.state, 'MX'),
+    city: oSinVacios(d.city, 'Ciudad'),
+    district: oSinVacios(d.district, 'Centro'),
+  };
+}
+
+/**
  * Pide las tarifas al servidor. Nunca lanza: si no hay red o la paquetería no
  * responde, el vendedor sigue cotizando con la celda manual.
  */
@@ -145,7 +167,11 @@ export async function consultarFlete(cuerpo: {
     const r = await fetch('/api/flete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cuerpo),
+      body: JSON.stringify({
+        ...cuerpo,
+        origen: completaDomicilio(cuerpo.origen),
+        destino: completaDomicilio(cuerpo.destino),
+      }),
     });
     const d = (await r.json()) as RespuestaFlete & { error?: string };
     if (!r.ok || d.error) {

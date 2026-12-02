@@ -211,6 +211,7 @@ export function BloqueEnvio({ envio, setEnvio, producto, piezas }: Props) {
               verde
               type="text"
               label="Código postal del cliente"
+              hint="Es lo único que la paquetería usa para calcular la tarifa."
               value={envio.destino.postalCode}
               onChange={(v) =>
                 setEnvio((e) => ({ ...e, destino: { ...e.destino, postalCode: v } }))
@@ -219,21 +220,21 @@ export function BloqueEnvio({ envio, setEnvio, producto, piezas }: Props) {
             <Field
               verde
               type="text"
-              label="Estado"
+              label="Estado (opcional)"
               value={envio.destino.state}
               onChange={(v) => setEnvio((e) => ({ ...e, destino: { ...e.destino, state: v } }))}
             />
             <Field
               verde
               type="text"
-              label="Ciudad o municipio"
+              label="Ciudad o municipio (opcional)"
               value={envio.destino.city}
               onChange={(v) => setEnvio((e) => ({ ...e, destino: { ...e.destino, city: v } }))}
             />
             <Field
               verde
               type="text"
-              label="Colonia"
+              label="Colonia (opcional)"
               value={envio.destino.district}
               onChange={(v) => setEnvio((e) => ({ ...e, destino: { ...e.destino, district: v } }))}
             />
