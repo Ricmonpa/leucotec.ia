@@ -232,3 +232,49 @@ export const EMPAQUES_PRODUCTO: Record<string, RangoEmpaque[]> = {
     { desde: 26, hasta: 36, pesoKg: 3, largoCm: 45, anchoCm: 35, altoCm: 11 },
   ],
 };
+
+// ---------------------------------------------------------------------------
+// Puente entre el catalogo comercial y la tabla de capacidades.
+//
+// El vendedor cotiza con nombre de marca ("Gardasil 9", "Comirnaty XBB
+// adulto") y la tabla de capacidades de Leucotec usa nombres mas cortos. Este
+// puente los une.
+//
+// Lo que no esta en la tabla devuelve null a proposito, no una caja por
+// omision. Leucotec documento la capacidad de siete vacunas; para las demas
+// nadie sabe cuantas caben, y adivinarlo seria mandar biologico en una caja
+// que no le queda. En esos casos el vendedor elige la caja a mano.
+// ---------------------------------------------------------------------------
+
+const ALIAS_VACUNA: [RegExp, string][] = [
+  [/comirnaty.*(pediátric|pediatric|4\s*-\s*11|niñ)/i, 'Comirnaty 4-11 anios'],
+  [/comirnaty/i, 'Comirnaty adulto'],
+  [/fluzactal/i, 'Fluzactal'],
+  [/vaxigrip/i, 'Vaxigrip'],
+  [/shingrix/i, 'Shingrix'],
+  [/gardasil/i, 'Gardasil 9'],
+  [/prevenar/i, 'Prevenar 20'],
+];
+
+/**
+ * Traduce el nombre comercial al de la tabla de capacidades. null cuando esa
+ * vacuna no tiene capacidad documentada.
+ */
+export function vacunaDeCatalogo(nombreComercial: string): string | null {
+  const nombre = (nombreComercial || '').trim();
+  if (!nombre) return null;
+  for (const [patron, clave] of ALIAS_VACUNA) {
+    if (patron.test(nombre)) return clave;
+  }
+  return null;
+}
+
+/** Como `cajaParaPedido`, pero partiendo del nombre comercial del catalogo. */
+export function cajaParaProducto(
+  nombreComercial: string,
+  piezas: number,
+  porPaqueteria: boolean,
+): CajaCalificada | null {
+  const vacuna = vacunaDeCatalogo(nombreComercial);
+  return vacuna ? cajaParaPedido(vacuna, piezas, porPaqueteria) : null;
+}

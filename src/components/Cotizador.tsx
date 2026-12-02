@@ -46,6 +46,9 @@ import { revisarMargenCotizacion, type EstadoMargen } from '../lib/cotizador';
 import { cerrarSesion, leerSesion, type Sesion } from '../lib/sesion';
 import { EntradaCotizador } from './EntradaCotizador';
 import { MAX_SEDES } from '../hooks/useRoiCalculator';
+import { envioNuevo, envioSaneado, montoFlete, type Envio } from '../lib/envio';
+import { CAJAS_CALIFICADAS, cajaParaProducto } from '../lib/empaquesEnvio';
+import { BloqueEnvio } from './BloqueEnvio';
 
 /** Su Excel cotiza hasta ocho vacunas por campaña. */
 const MAX_LINEAS = 8;
@@ -96,7 +99,16 @@ interface Borrador {
   sedes: Sede[];
   /** Contado o crédito. Martin: la tarjeta es aparte y opcional. */
   pago?: CondicionPago;
+  /**
+   * Campaña con servicio de aplicación, como opera hoy, o venta de biológicos
+   * sin servicio. En la venta sin servicio no hay enfermería, traslados ni
+   * insumos de aplicación: hay contenedor y envío.
+   */
+  tipo?: TipoCotizacion;
+  envio?: Envio;
 }
+
+type TipoCotizacion = 'campana' | 'producto';
 
 /**
  * Un renglón tal como lo capturó el vendedor. Si `caja` está prendido,
@@ -139,6 +151,8 @@ function borradorNuevo(vendedor = ''): Borrador {
     empleados: 0,
     lineas: [lineaVacia()],
     pago: 'Contado',
+    tipo: 'campana',
+    envio: envioNuevo(),
     // Arranca como la hoja de Martin: una sede local de 1 a 4 horas.
     sedes: [{ ...sedeNueva(), jornadaLarga: false }],
   };
@@ -155,7 +169,11 @@ function leerBorrador(): Borrador {
     if (crudo) {
       const b = JSON.parse(crudo) as Borrador;
       if (Array.isArray(b.lineas) && Array.isArray(b.sedes) && b.sedes.length) {
-        return { ...b, folio: b.folio || nuevoFolio(new Date(), foliosUsados()) };
+        return {
+          ...b,
+          folio: b.folio || nuevoFolio(new Date(), foliosUsados()),
+          envio: envioSaneado(b.envio),
+        };
       }
     }
   } catch {
@@ -277,6 +295,18 @@ function CotizadorInterno({ sesion, onSalir }: { sesion: Sesion; onSalir: () => 
     setEstado(null);
     setMargen(null);
   };
+
+  const tipo: TipoCotizacion = b.tipo ?? 'campana';
+  const ventaSinServicio = tipo === 'producto';
+  const envio: Envio = envioSaneado(b.envio);
+  // El contenedor se decide por el primer renglon capturado: es el producto
+  // que el vendedor esta cotizando. Si mas adelante hace falta mezclar
+  // productos en un mismo envio, se elige la caja a mano.
+  const primeraLinea = b.lineas.find((l) => l.producto) ?? b.lineas[0];
+  const cajaEnvio = envio.cajaManual
+    ? CAJAS_CALIFICADAS[envio.cajaManual]
+    : cajaParaProducto(primeraLinea?.producto ?? '', primeraLinea?.dosis ?? 0, envio.modo === 'foraneo');
+  const flete = montoFlete(envio);
 
   const { folio } = b;
   const cotizacion: CotizacionImprimible = useMemo(
@@ -434,6 +464,34 @@ function CotizadorInterno({ sesion, onSalir }: { sesion: Sesion; onSalir: () => 
 
       <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 md:px-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
+          {/* ------------- Tipo de cotización ------------- */}
+          <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-100 bg-white p-2 shadow-sm">
+            {(
+              [
+                ['campana', 'Campaña con aplicación', 'Enfermería, traslados e insumos, como opera hoy.'],
+                ['producto', 'Venta sin servicio', 'Sólo biológico, contenedor y envío.'],
+              ] as const
+            ).map(([valor, titulo, nota]) => (
+              <button
+                key={valor}
+                type="button"
+                onClick={() => cambiar((x) => ({ ...x, tipo: valor }))}
+                className={`flex-1 rounded-xl px-4 py-3 text-left transition ${
+                  tipo === valor
+                    ? 'bg-brand-dark text-white shadow'
+                    : 'bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <span className="block text-sm font-bold">{titulo}</span>
+                <span
+                  className={`block text-[11px] ${tipo === valor ? 'text-white/70' : 'text-slate-400'}`}
+                >
+                  {nota}
+                </span>
+              </button>
+            ))}
+          </div>
+
           {/* ---------------- 1. Cliente ---------------- */}
           <Bloque n={1} icono={UserRound} titulo="Cliente">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -662,7 +720,22 @@ function CotizadorInterno({ sesion, onSalir }: { sesion: Sesion; onSalir: () => 
             )}
           </Bloque>
 
-          {/* ---------------- 3. Logística ---------------- */}
+          {/* ---------------- 3. Logística o envío ---------------- */}
+          {ventaSinServicio ? (
+            <Bloque
+              n={3}
+              icono={Truck}
+              titulo="Envío"
+              nota="Sin servicio de aplicación no hay enfermería, traslados ni insumos: hay contenedor y flete."
+            >
+              <BloqueEnvio
+                envio={envio}
+                setEnvio={(f) => cambiar((x) => ({ ...x, envio: f(x.envio ?? envioNuevo()) }))}
+                producto={primeraLinea?.producto ?? ''}
+                piezas={primeraLinea?.dosis ?? 0}
+              />
+            </Bloque>
+          ) : (
           <Bloque
             n={3}
             icono={Truck}
@@ -686,6 +759,7 @@ function CotizadorInterno({ sesion, onSalir }: { sesion: Sesion; onSalir: () => 
               }
             />
           </Bloque>
+          )}
         </div>
 
         {/* ---------------- Resumen ---------------- */}
@@ -693,19 +767,35 @@ function CotizadorInterno({ sesion, onSalir }: { sesion: Sesion; onSalir: () => 
           <div className="space-y-4 lg:sticky lg:top-24">
             <section className="overflow-hidden rounded-2xl bg-brand-dark text-white shadow-xl">
               <div className="p-5">
-                <p className="text-[11px] uppercase tracking-widest text-white/60">Precio total de la campaña</p>
-                <p className="mt-1 text-3xl font-extrabold tabular-nums">{dinero(r.total)}</p>
+                <p className="text-[11px] uppercase tracking-widest text-white/60">
+                  {ventaSinServicio ? 'Precio total de la venta' : 'Precio total de la campaña'}
+                </p>
+                <p className="mt-1 text-3xl font-extrabold tabular-nums">
+                  {dinero(
+                    ventaSinServicio
+                      ? r.total + (cajaEnvio?.precioVenta ?? 0) + (flete ?? 0)
+                      : r.total,
+                  )}
+                </p>
                 <p className="mt-1 text-xs text-white/60">
                   {cotizacion.cliente || 'Sin cliente'} · {formatNumber(r.dosisTotales)} dosis
                 </p>
               </div>
               <dl className="grid grid-cols-2 gap-px bg-white/10 text-sm">
-                {[
-                  ['Vacunas', String(r.lineas.length)],
-                  ['Sedes', String(r.logistica.sedes.length)],
-                  ['Jornadas', formatNumber(r.jornadas)],
-                  ['Turnos enfermería', formatNumber(r.turnos)],
-                ].map(([k, v]) => (
+                {(ventaSinServicio
+                  ? [
+                      ['Productos', String(r.lineas.length)],
+                      ['Piezas', formatNumber(r.dosisTotales)],
+                      ['Contenedor', cajaEnvio ? cajaEnvio.nombre : '—'],
+                      ['Flete', flete === null ? 'falta' : dinero(flete)],
+                    ]
+                  : [
+                      ['Vacunas', String(r.lineas.length)],
+                      ['Sedes', String(r.logistica.sedes.length)],
+                      ['Jornadas', formatNumber(r.jornadas)],
+                      ['Turnos enfermería', formatNumber(r.turnos)],
+                    ]
+                ).map(([k, v]) => (
                   <div key={k} className="bg-brand-dark px-5 py-3">
                     <dt className="text-[10px] uppercase tracking-wide text-white/50">{k}</dt>
                     <dd className="font-bold tabular-nums">{v}</dd>
@@ -713,11 +803,25 @@ function CotizadorInterno({ sesion, onSalir }: { sesion: Sesion; onSalir: () => 
                 ))}
               </dl>
               <div className="border-t border-white/10 px-5 py-3 text-xs text-white/70">
-                Logística calculada:{' '}
-                <strong className="text-white">{dinero(r.logistica.total)}</strong>
-                <span className="block text-[10px] text-white/50">
-                  Enfermeras, traslado, insumos y RPBI. No va como cargo aparte: tu precio por dosis tiene que cubrirla.
-                </span>
+                {ventaSinServicio ? (
+                  <>
+                    Biológico <strong className="text-white">{dinero(r.total)}</strong>
+                    {cajaEnvio && <> · contenedor <strong className="text-white">{dinero(cajaEnvio.precioVenta)}</strong></>}
+                    {flete !== null && <> · flete <strong className="text-white">{dinero(flete)}</strong></>}
+                    <span className="block text-[10px] text-white/50">
+                      Sin servicio de aplicación: no se cobran enfermería, traslados ni insumos, y
+                      el contenedor y el flete sí van como cargo aparte.
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    Logística calculada:{' '}
+                    <strong className="text-white">{dinero(r.logistica.total)}</strong>
+                    <span className="block text-[10px] text-white/50">
+                      Enfermeras, traslado, insumos y RPBI. No va como cargo aparte: tu precio por dosis tiene que cubrirla.
+                    </span>
+                  </>
+                )}
               </div>
             </section>
 

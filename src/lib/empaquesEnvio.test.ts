@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   CAJAS_CALIFICADAS,
   cajaParaPedido,
+  cajaParaProducto,
   entregaDentroDeCadenaFria,
   pesoFacturable,
+  vacunaDeCatalogo,
 } from './empaquesEnvio';
 
 describe('peso facturable', () => {
@@ -57,5 +59,32 @@ describe('filtro de cadena fria', () => {
 
   it('rechaza el economico de 6 a 8 dias en cualquier caja', () => {
     expect(entregaDentroDeCadenaFria(CAJAS_CALIFICADAS.caja6, 8)).toBe(false);
+  });
+});
+
+describe('nombres del catalogo', () => {
+  it('traduce las marcas que el vendedor ve a la tabla de Leucotec', () => {
+    expect(vacunaDeCatalogo('Gardasil 9')).toBe('Gardasil 9');
+    expect(vacunaDeCatalogo('Vaxigrip Tetra')).toBe('Vaxigrip');
+    expect(vacunaDeCatalogo('Fluzactal Tetra')).toBe('Fluzactal');
+    expect(vacunaDeCatalogo('Prevenar 20')).toBe('Prevenar 20');
+  });
+
+  it('separa el Comirnaty pediatrico del de adulto', () => {
+    expect(vacunaDeCatalogo('Comirnaty XBB pediátrico')).toBe('Comirnaty 4-11 anios');
+    expect(vacunaDeCatalogo('Comirnaty XBB adulto')).toBe('Comirnaty adulto');
+  });
+
+  it('no inventa caja para lo que Leucotec no documento', () => {
+    // Varivax, Havrix y los demas no estan en la tabla de capacidades. Meter
+    // biologico en una caja a ojo es peor que pedirle al vendedor que elija.
+    expect(vacunaDeCatalogo('Varivax')).toBeNull();
+    expect(vacunaDeCatalogo('Havrix + Engerix-B')).toBeNull();
+    expect(cajaParaProducto('Varivax', 5, true)).toBeNull();
+  });
+
+  it('elige la caja desde el nombre comercial', () => {
+    expect(cajaParaProducto('Gardasil 9', 2, true)).toBe(CAJAS_CALIFICADAS.caja4);
+    expect(cajaParaProducto('Gardasil 9', 40, true)).toBe(CAJAS_CALIFICADAS.caja6);
   });
 });
