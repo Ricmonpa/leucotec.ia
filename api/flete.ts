@@ -10,11 +10,16 @@
 //
 // Lo que decide que se ofrece y que no vive en src/lib/fleteEnvia.ts, que se
 // prueba sin red. Aqui solo se habla con la paqueteria.
+//
+// Los imports llevan extension .js a proposito, aunque los archivos sean .ts.
+// El proyecto es de modulos ES y ahi Node exige la extension: sin ella no
+// encuentra el archivo y la funcion muere al arrancar, con un
+// FUNCTION_INVOCATION_FAILED que no dice cual era el archivo.
 // ---------------------------------------------------------------------------
 
-import { CAJAS_CALIFICADAS, cajaParaPedido } from '../src/lib/empaquesEnvio';
-import { evaluaOpciones, leyendaVigencia, mejorOpcion, momentoDeConsulta } from '../src/lib/fleteEnvia';
-import type { TarifaCruda } from '../src/lib/fleteEnvia';
+import { CAJAS_CALIFICADAS, cajaParaPedido } from '../src/lib/empaquesEnvio.js';
+import { evaluaOpciones, leyendaVigencia, mejorOpcion, momentoDeConsulta } from '../src/lib/fleteEnvia.js';
+import type { TarifaCruda } from '../src/lib/fleteEnvia.js';
 
 /** Las tres que usa Leucotec, mas Paquetexpress, que en la prueba salio mas barata. */
 const PAQUETERIAS = ['dhl', 'estafeta', 'fedex', 'paquetexpress'];
