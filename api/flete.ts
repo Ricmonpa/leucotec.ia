@@ -58,6 +58,20 @@ function domicilioValido(d: unknown): d is Domicilio {
 export default async function handler(request: Request): Promise<Response> {
   if (request.method !== 'POST') return error('Usa POST.', 405);
 
+  // La hoja de calculo consulta desde el servidor de Google y puede guardar
+  // una clave; el navegador no, porque cualquier cosa que lleve el navegador
+  // esta a la vista de quien abra el inspector. Por eso la clave se exige solo
+  // cuando NO viene de la pagina de Leucotec. Consultar tarifas no genera
+  // guias ni mueve saldo, asi que el riesgo es que alguien copie precios.
+  const clave = process.env.CLAVE_FLETE;
+  if (clave) {
+    const origen = request.headers.get('origin') || '';
+    const nuestra = origen.endsWith('leucotec.ia.potenttial.site') || origen.startsWith('http://localhost');
+    if (!nuestra && request.headers.get('x-clave-flete') !== clave) {
+      return error('Esta consulta necesita autorizacion.', 401);
+    }
+  }
+
   const token = process.env.ENVIA_TOKEN;
   const base = process.env.ENVIA_BASE_URL || 'https://api.envia.com';
   if (!token) return error('Falta configurar el token de la paquetería.', 500);

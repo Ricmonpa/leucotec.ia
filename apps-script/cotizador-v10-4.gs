@@ -232,6 +232,15 @@ function COTIZACIONURL(vacunas, precios, sedesCaptura, equipo, viaticos, cliente
     pg: String(h.getRange(CELDA_PAGO).getValue() || '').trim(),
     d: Number(h.getRange('B48').getValue()) || 0 // costo dia: solo lo usa la propuesta de ROI
   };
+
+  // Venta sin servicio: viajan el contenedor y el flete, y la cotizacion sale
+  // sin enfermeria, sin insumos y sin la nota de residuos de la NOM-087. Si la
+  // hoja esta en campaña, el enlace queda identico a como era antes.
+  var envio = datosEnvio(h);
+  if (envio) {
+    carga.tp = 'p';
+    carga.ev = envio;
+  }
   var b64 = Utilities.base64EncodeWebSafe(JSON.stringify(carga), Utilities.Charset.UTF_8)
     .replace(/=+$/, '');
   return URL_COTIZACION + '?c=' + b64;
@@ -286,7 +295,7 @@ function prepararEnlace() {
     .setBorder(true, true, true, true, true, true);
 
   // El boton que importa: la cotizacion es el producto final del proceso.
-  var deps = 'B5:C12;G5:G12;G22:K25;H30:I33;G38:I41;B43:B48;I5:I12;L5:N12';
+  var deps = 'B5:C12;G5:G12;G22:K25;H30:I33;G38:I41;B43:B48;I5:I12;L5:N12;B55:B61';
   h.getRange('A50').setValue('COTIZACION').setFontWeight('bold');
   h.getRange('B50:F50').merge();
   h.getRange('B50')
@@ -344,7 +353,13 @@ function protegerHoja() {
     h.getRange('B46:B48'), // datos para el ROI
     h.getRange(CELDA_PAGO), // contado o credito
     h.getRange('L5:M12'),  // esquema y rango de edad
-    h.getRange(CELDA_FOLIO) // folio: lo escribe el menu, que corre como el vendedor
+    h.getRange(CELDA_FOLIO), // folio: lo escribe el menu, que corre como el vendedor
+    // Bloque de venta sin servicio: tipo, local o foraneo, kilometros y CP.
+    h.getRange('B55:B58'),
+    // El flete se deja capturable a proposito: el operador logistico de
+    // Leucotec cobra otro precio que el de mostrador, y hay envios que la
+    // consulta automatica no puede cotizar.
+    h.getRange(CELDA_FLETE)
   ]);
 
   prot.addEditors(EDITORES);
@@ -736,6 +751,7 @@ function protegerInternas() {
 function conectar() {
   var libro = SpreadsheetApp.getActiveSpreadsheet();
   prepararEnlace();
+  prepararEnvio();
   codigosTemporales();
   repararCostosFaltantes();
   aplicarEsquemas();
@@ -751,6 +767,9 @@ function conectar() {
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Leucotec')
     .addItem('Cotizacion nueva (folio nuevo)', 'cotizacionNueva')
+    .addSeparator()
+    .addItem('Actualizar contenedor y envio', 'actualizarEnvio')
+    .addItem('Consultar flete de paqueteria', 'consultarFlete')
     .addSeparator()
     .addItem('Conectar con el simulador', 'conectar')
     .addToUi();
