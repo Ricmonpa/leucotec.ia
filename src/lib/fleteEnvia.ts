@@ -13,7 +13,7 @@
 // a perder el biologico.
 // ---------------------------------------------------------------------------
 
-import type { CajaCalificada } from './empaquesEnvio';
+import type { CajaCalificada } from './empaquesEnvio.js';
 
 /** Lo que nos interesa de cada tarifa. La respuesta real trae muchos campos mas. */
 export interface TarifaCruda {

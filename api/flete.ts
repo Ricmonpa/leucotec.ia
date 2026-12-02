@@ -17,6 +17,13 @@
 // FUNCTION_INVOCATION_FAILED que no dice cual era el archivo.
 // ---------------------------------------------------------------------------
 
+/**
+ * Variables de entorno. Se declara aqui porque Vercel compila cada funcion
+ * con su propia configuracion y no toma la del proyecto: sin esto, cada
+ * despliegue se queja de que no conoce `process`.
+ */
+declare const process: { env: Record<string, string | undefined> };
+
 import { CAJAS_CALIFICADAS, cajaParaPedido } from '../src/lib/empaquesEnvio.js';
 import { evaluaOpciones, leyendaVigencia, mejorOpcion, momentoDeConsulta } from '../src/lib/fleteEnvia.js';
 import type { TarifaCruda } from '../src/lib/fleteEnvia.js';
