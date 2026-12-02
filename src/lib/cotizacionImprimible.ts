@@ -51,6 +51,34 @@ export interface LineaCotizacion {
 /** Condición de pago de la venta (Martin, oct 2026: la tarjeta va aparte). */
 export type CondicionPago = 'Contado' | 'Crédito';
 
+/**
+ * Campaña con servicio de aplicación, o venta de biológicos sin servicio.
+ *
+ * Son dos cotizaciones distintas y se imprimen distinto. En la venta sin
+ * servicio no hay enfermería, traslados, alimentación ni insumos, y tampoco
+ * aplica la nota de manejo de residuos de la NOM-087: sin jornada de
+ * aplicación no se generan residuos. En cambio sí hay dos renglones que la
+ * campaña no tiene, el contenedor y el flete.
+ */
+export type TipoCotizacion = 'campana' | 'producto';
+
+/** Lo que de la venta sin servicio sale impreso. */
+export interface EnvioImprimible {
+  modo: 'local' | 'foraneo';
+  /** Sólo en local, y sólo de ida. */
+  kilometros?: number;
+  contenedor?: { nombre: string; precioVenta: number; horasCadenaFrio: number };
+  /** Lo que se le cobra al cliente de flete. */
+  flete?: number;
+  /** Paquetería y servicio elegidos, para que el cliente sepa cómo viaja. */
+  servicio?: string;
+  /**
+   * Hora a la que se cotizó el flete. Sale impresa porque las tarifas y los
+   * tiempos de entrega de las paqueterías cambian durante el día.
+   */
+  leyendaVigencia?: string;
+}
+
 export interface CotizacionImprimible {
   folio: string;
   cliente: string;
@@ -70,6 +98,10 @@ export interface CotizacionImprimible {
    * cotización: lo usa la propuesta de retorno. 0 si no se capturó.
    */
   costoDia?: number;
+  /** Campaña con aplicación si no se dice otra cosa: es como opera Leucotec. */
+  tipo?: TipoCotizacion;
+  /** Sólo en la venta sin servicio. */
+  envio?: EnvioImprimible;
 }
 
 /**
@@ -105,6 +137,12 @@ export interface ResumenCotizacion {
   jornadas: number;
   /** Turnos de enfermería: enfermeras por día x jornadas, en todas las sedes. */
   turnos: number;
+  /** Venta de biológicos sin servicio de aplicación. */
+  ventaSinServicio: boolean;
+  /** Precio de venta del contenedor. 0 en una campaña. */
+  contenedor: number;
+  /** Flete cobrado al cliente. 0 en una campaña. */
+  flete: number;
   /** Lo que paga el cliente. */
   total: number;
 }
@@ -130,9 +168,30 @@ export function resumirCotizacion(c: CotizacionImprimible): ResumenCotizacion {
 
   const jornadas = logistica.sedes.reduce((s, x) => s + x.diasVacunacion, 0);
   const turnos = logistica.sedes.reduce((s, x) => s + x.turnos, 0);
-  const total = subtotalBiologicos + (c.cobrarLogistica ? logistica.total : 0);
 
-  return { lineas, dosisTotales, subtotalBiologicos, logistica, jornadas, turnos, total };
+  // En la venta sin servicio la logística de campaña no se cobra ni se
+  // imprime: no hay jornada de aplicación. Lo que sí se cobra aparte, y por
+  // eso se suma al total, es el contenedor y el flete.
+  const ventaSinServicio = c.tipo === 'producto';
+  const contenedor = ventaSinServicio ? (c.envio?.contenedor?.precioVenta ?? 0) : 0;
+  const flete = ventaSinServicio ? (c.envio?.flete ?? 0) : 0;
+
+  const total = ventaSinServicio
+    ? subtotalBiologicos + contenedor + flete
+    : subtotalBiologicos + (c.cobrarLogistica ? logistica.total : 0);
+
+  return {
+    lineas,
+    dosisTotales,
+    subtotalBiologicos,
+    logistica,
+    jornadas,
+    turnos,
+    ventaSinServicio,
+    contenedor,
+    flete,
+    total,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -158,6 +217,10 @@ interface CargaUtil {
   cl?: number; // cobrar logística (1/0)
   pg?: string; // condición de pago: "Contado" o "Crédito"
   d?: number; // costo por día de ausencia de un empleado
+  tp?: string; // tipo: "p" = venta de producto sin servicio; ausente = campaña
+  // modo ("l"/"f"), kilómetros, nombre del contenedor, su precio, sus horas de
+  // cadena de frío, flete, servicio de paquetería y leyenda de vigencia
+  ev?: [string, number, string, number, number, number, string?, string?];
 }
 
 function aBase64Url(texto: string): string {
@@ -203,6 +266,21 @@ export function codificarCotizacion(c: CotizacionImprimible): string {
     cl: c.cobrarLogistica ? 1 : 0,
     ...(c.pago ? { pg: c.pago } : {}),
     d: c.costoDia || 0,
+    ...(c.tipo === 'producto' ? { tp: 'p' } : {}),
+    ...(c.envio
+      ? {
+          ev: [
+            c.envio.modo === 'foraneo' ? 'f' : 'l',
+            c.envio.kilometros ?? 0,
+            c.envio.contenedor?.nombre ?? '',
+            c.envio.contenedor?.precioVenta ?? 0,
+            c.envio.contenedor?.horasCadenaFrio ?? 0,
+            c.envio.flete ?? 0,
+            c.envio.servicio ?? '',
+            c.envio.leyendaVigencia ?? '',
+          ] as CargaUtil['ev'],
+        }
+      : {}),
   };
   return aBase64Url(JSON.stringify(carga));
 }
@@ -253,6 +331,27 @@ export function leerCotizacionImprimible(
     cobrarLogistica: carga.cl === 1,
     ...(carga.pg === 'Contado' || carga.pg === 'Crédito' ? { pago: carga.pg } : {}),
     costoDia: num(carga.d),
+    ...(carga.tp === 'p' ? { tipo: 'producto' as TipoCotizacion } : {}),
+    ...(carga.ev
+      ? {
+          envio: {
+            modo: carga.ev[0] === 'f' ? ('foraneo' as const) : ('local' as const),
+            ...(num(carga.ev[1]) > 0 ? { kilometros: num(carga.ev[1]) } : {}),
+            ...(carga.ev[2]
+              ? {
+                  contenedor: {
+                    nombre: String(carga.ev[2]),
+                    precioVenta: num(carga.ev[3]),
+                    horasCadenaFrio: num(carga.ev[4]),
+                  },
+                }
+              : {}),
+            ...(num(carga.ev[5]) > 0 ? { flete: num(carga.ev[5]) } : {}),
+            ...(carga.ev[6] ? { servicio: String(carga.ev[6]) } : {}),
+            ...(carga.ev[7] ? { leyendaVigencia: String(carga.ev[7]) } : {}),
+          },
+        }
+      : {}),
   };
 }
 

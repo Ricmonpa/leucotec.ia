@@ -319,8 +319,38 @@ function CotizadorInterno({ sesion, onSalir }: { sesion: Sesion; onSalir: () => 
       sedes: b.sedes,
       cobrarLogistica: false,
       costoDia: b.costoDia || 0,
+      ...(ventaSinServicio
+        ? {
+            tipo: 'producto' as const,
+            envio: {
+              modo: envio.modo,
+              ...(envio.modo === 'local' && envio.kilometros
+                ? { kilometros: envio.kilometros }
+                : {}),
+              ...(cajaEnvio
+                ? {
+                    contenedor: {
+                      nombre: cajaEnvio.nombre,
+                      precioVenta: cajaEnvio.precioVenta,
+                      horasCadenaFrio: cajaEnvio.horasCadenaFrio,
+                    },
+                  }
+                : {}),
+              ...(flete !== null ? { flete } : {}),
+              // El servicio y la leyenda solo tienen sentido con la tarifa que
+              // los produjo: si el vendedor escribio su propio monto, imprimir
+              // "Paquetexpress, dia siguiente" seria afirmar algo que ya no es.
+              ...(envio.montoCapturado === null && envio.servicioSugerido
+                ? { servicio: envio.servicioSugerido }
+                : {}),
+              ...(envio.montoCapturado === null && envio.leyendaVigencia
+                ? { leyendaVigencia: envio.leyendaVigencia }
+                : {}),
+            },
+          }
+        : {}),
     }),
-    [b, folio],
+    [b, folio, ventaSinServicio, envio, cajaEnvio, flete],
   );
   const r = useMemo(() => resumirCotizacion(cotizacion), [cotizacion]);
   const listaParaImprimir = r.lineas.length > 0;

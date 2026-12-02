@@ -81,13 +81,25 @@ export function BloqueEnvio({ envio, setEnvio, producto, piezas }: Props) {
     if (esFallo(r)) {
       setRespuesta(null);
       setFallo(r.error);
-      setEnvio((e) => ({ ...e, tarifaSugerida: null }));
+      setEnvio((e) => ({
+        ...e,
+        tarifaSugerida: null,
+        servicioSugerido: null,
+        leyendaVigencia: null,
+      }));
       return;
     }
     setRespuesta(r);
     // La tarifa sugerida se guarda en el borrador: es la unica parte del
     // calculo que no se puede rehacer sola, porque vino de la paqueteria.
-    setEnvio((e) => ({ ...e, tarifaSugerida: r.sugerida?.precio ?? null }));
+    setEnvio((e) => ({
+      ...e,
+      tarifaSugerida: r.sugerida?.precio ?? null,
+      servicioSugerido: r.sugerida
+        ? `${r.sugerida.servicio}, ${r.sugerida.textoEntrega.toLowerCase()}`
+        : null,
+      leyendaVigencia: r.leyendaVigencia,
+    }));
   }
 
   return (

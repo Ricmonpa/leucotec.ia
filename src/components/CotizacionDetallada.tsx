@@ -94,6 +94,12 @@ const der = 'text-right tabular-nums';
 
 export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDetalladaProps) {
   const r = resumirCotizacion(cotizacion);
+  // Venta de biologicos sin servicio de aplicacion. Cambia el documento: no
+  // hay enfermeria, traslados, alimentacion ni insumos, y sin jornada de
+  // aplicacion tampoco hay residuos que manejar. En su lugar aparecen el
+  // contenedor y el flete, que en la campania no existen.
+  const sinServicio = r.ventaSinServicio;
+  const env = cotizacion.envio;
   const cobra = cotizacion.cobrarLogistica;
   const hoy = new Date();
   const vence = new Date(hoy);
@@ -128,7 +134,9 @@ export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDe
         </div>
         <div className="text-right">
           <p className="text-2xl font-extrabold uppercase tracking-wide text-brand-dark">Cotización</p>
-          <p className="text-[10px] text-slate-400">Campaña de vacunación en empresa</p>
+          <p className="text-[10px] text-slate-400">
+            {sinServicio ? 'Venta de biológicos' : 'Campaña de vacunación en empresa'}
+          </p>
           <table className="ml-auto mt-2 text-[10px]">
             <tbody>
               <tr>
@@ -162,22 +170,63 @@ export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDe
         </div>
         <div>
           <p className="text-[8.5px] uppercase tracking-wide text-slate-400">
-            {plural(sedes.length, 'Sede', 'Sedes')}
+            {sinServicio ? 'Entrega' : plural(sedes.length, 'Sede', 'Sedes')}
           </p>
-          <p className="text-sm font-bold text-brand-dark">{nombresSedes.join(' · ') || '—'}</p>
+          <p className="text-sm font-bold text-brand-dark">
+            {sinServicio
+              ? env?.modo === 'foraneo'
+                ? 'Foránea, por paquetería'
+                : 'Local, transporte propio'
+              : nombresSedes.join(' · ') || '—'}
+          </p>
         </div>
       </section>
 
       {/* ---------------- 1. Resumen ejecutivo ---------------- */}
-      <Seccion n={1} titulo="Resumen de la campaña" />
+      <Seccion n={1} titulo={sinServicio ? 'Resumen de la venta' : 'Resumen de la campaña'} />
       <div className="grid grid-cols-7 gap-2">
         <Dato etiqueta="Dosis" valor={formatNumber(r.dosisTotales)} />
         <Dato etiqueta={plural(r.lineas.length, 'Vacuna', 'Vacunas')} valor={String(r.lineas.length)} />
-        <Dato etiqueta={plural(sedes.length, 'Sede', 'Sedes')} valor={String(sedes.length)} />
-        <Dato etiqueta="Jornadas" valor={formatNumber(r.jornadas)} />
-        <Dato etiqueta="Turnos enfermería" valor={formatNumber(r.turnos)} />
+        {sinServicio ? (
+          <>
+            <Dato etiqueta="Contenedor" valor={env?.contenedor?.nombre ?? '—'} />
+            <Dato etiqueta="Envío" valor={env?.modo === 'foraneo' ? 'Foráneo' : 'Local'} />
+            <Dato etiqueta="Flete" valor={r.flete > 0 ? dinero(r.flete) : '—'} />
+          </>
+        ) : (
+          <>
+            <Dato etiqueta={plural(sedes.length, 'Sede', 'Sedes')} valor={String(sedes.length)} />
+            <Dato etiqueta="Jornadas" valor={formatNumber(r.jornadas)} />
+            <Dato etiqueta="Turnos enfermería" valor={formatNumber(r.turnos)} />
+          </>
+        )}
         <Dato etiqueta="Total" valor={dinero(r.total)} fuerte />
       </div>
+      {sinServicio ? (
+        <p className="mt-3 text-[10.5px] leading-relaxed text-slate-600">
+          Venta de <strong className="text-brand-dark">{formatNumber(r.dosisTotales)} dosis</strong> de{' '}
+          {enLista(productos)} para <strong className="text-brand-dark">{cliente}</strong>, sin servicio
+          de aplicación.{' '}
+          {env?.contenedor ? (
+            <>
+              El biológico viaja en la{' '}
+              <strong className="text-brand-dark">{env.contenedor.nombre}</strong>, un contenedor
+              calificado que sostiene la cadena de frío{' '}
+              {formatNumber(env.contenedor.horasCadenaFrio)} horas y que se incluye en esta cotización.
+            </>
+          ) : (
+            'El contenedor de transporte se define al confirmar el pedido.'
+          )}{' '}
+          {env?.modo === 'foraneo'
+            ? `El envío es foráneo${env.servicio ? `, por ${env.servicio}` : ''}, con entrega a domicilio.`
+            : env?.kilometros
+              ? `La entrega es local, con transporte propio de Grupo Leucotec, a ${formatNumber(env.kilometros)} ${plural(env.kilometros, 'kilómetro', 'kilómetros')} de distancia.`
+              : 'La entrega es local, con transporte propio de Grupo Leucotec.'}{' '}
+          <strong className="text-brand-dark">
+            No incluye la aplicación de las dosis ni el personal de enfermería.
+          </strong>
+        </p>
+      ) : (
       <p className="mt-3 text-[10.5px] leading-relaxed text-slate-600">
         Campaña de vacunación para <strong className="text-brand-dark">{cliente}</strong> con{' '}
         <strong className="text-brand-dark">{formatNumber(r.dosisTotales)} dosis</strong> de{' '}
@@ -200,9 +249,10 @@ export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDe
           </>
         )}
       </p>
+      )}
 
       {/* ---------------- 2. Biológicos ---------------- */}
-      <Seccion n={2} titulo="Biológicos" nota="Precio por dosis aplicada" />
+      <Seccion n={2} titulo="Biológicos" nota={sinServicio ? "Precio por dosis, sin servicio de aplicación" : "Precio por dosis aplicada"} />
       <table className="w-full border-collapse">
         <thead>
           <tr>
@@ -273,6 +323,9 @@ export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDe
         </div>
       )}
 
+      {/* --- 3, 4 y 5 sólo existen cuando Leucotec aplica las dosis --- */}
+      {!sinServicio && (
+      <>
       {/* ---------------- 3. Servicio de aplicación ---------------- */}
       <Seccion n={3} titulo="Servicio de aplicación en sitio" nota={varias ? 'Desglose por sede' : undefined} />
       {sedes.map((s, i) => (
@@ -417,6 +470,70 @@ export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDe
         </tbody>
       </table>
 
+      </>
+      )}
+
+      {/* ------- 3. Contenedor y envío, sólo en la venta sin servicio ------- */}
+      {sinServicio && (
+        <>
+          <Seccion
+            n={3}
+            titulo="Contenedor y envío"
+            nota="Transporte del biológico en cadena de frío controlada"
+          />
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>
+                <th className={th}>Concepto</th>
+                <th className={th}>Detalle</th>
+                <th className={`${th} ${der}`}>Importe</th>
+              </tr>
+            </thead>
+            <tbody>
+              {env?.contenedor && (
+                <tr>
+                  <td className={`${td} font-semibold text-brand-dark`}>
+                    Contenedor calificado · {env.contenedor.nombre}
+                  </td>
+                  <td className={td}>
+                    Sostiene la cadena de frío {formatNumber(env.contenedor.horasCadenaFrio)} horas,
+                    validadas por Grupo Leucotec
+                  </td>
+                  <td className={`${td} ${der}`}>{dinero(env.contenedor.precioVenta)}</td>
+                </tr>
+              )}
+              <tr>
+                <td className={`${td} font-semibold text-brand-dark`}>
+                  {env?.modo === 'foraneo' ? 'Envío foráneo' : 'Envío local'}
+                </td>
+                <td className={td}>
+                  {env?.modo === 'foraneo'
+                    ? env.servicio
+                      ? `${env.servicio}, con entrega a domicilio`
+                      : 'Entrega a domicilio por paquetería'
+                    : env?.kilometros
+                      ? `Transporte propio de Grupo Leucotec, ${formatNumber(env.kilometros)} ${plural(env.kilometros, 'kilómetro', 'kilómetros')}`
+                      : 'Transporte propio de Grupo Leucotec'}
+                </td>
+                <td className={`${td} ${der}`}>{dinero(r.flete)}</td>
+              </tr>
+              <tr className="bg-slate-50">
+                <td className="px-2 py-2 font-bold text-brand-dark" colSpan={2}>
+                  Contenedor y envío
+                </td>
+                <td className={`px-2 py-2 font-bold text-brand-dark ${der}`}>
+                  {dinero(r.contenedor + r.flete)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="mt-2 text-[9px] leading-snug text-slate-400">
+            El contenedor no es retornable: queda en poder del cliente. La vigencia de la cadena de
+            frío corre a partir del cierre del contenedor en el almacén.
+          </p>
+        </>
+      )}
+
       {/* ---------------- Totales ---------------- */}
       <section className="mt-6 flex break-inside-avoid justify-end">
         <table className="w-[55%] border-collapse text-[11px]">
@@ -425,14 +542,35 @@ export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDe
               <td className="px-3 py-1.5 text-slate-500">Biológicos</td>
               <td className={`px-3 py-1.5 ${der}`}>{dinero(r.subtotalBiologicos)}</td>
             </tr>
-            <tr>
-              <td className="px-3 py-1.5 text-slate-500">Servicio de aplicación, insumos y RPBI</td>
-              <td className={`px-3 py-1.5 ${der}`}>
-                {cobra ? dinero(r.logistica.total) : <span className="font-semibold text-brand-accent">Incluido en el precio por dosis</span>}
-              </td>
-            </tr>
+            {sinServicio ? (
+              <>
+                {r.contenedor > 0 && (
+                  <tr>
+                    <td className="px-3 py-1.5 text-slate-500">
+                      Contenedor {env?.contenedor?.nombre ?? ''}
+                    </td>
+                    <td className={`px-3 py-1.5 ${der}`}>{dinero(r.contenedor)}</td>
+                  </tr>
+                )}
+                <tr>
+                  <td className="px-3 py-1.5 text-slate-500">
+                    Envío {env?.modo === 'foraneo' ? 'foráneo' : 'local'}
+                  </td>
+                  <td className={`px-3 py-1.5 ${der}`}>{dinero(r.flete)}</td>
+                </tr>
+              </>
+            ) : (
+              <tr>
+                <td className="px-3 py-1.5 text-slate-500">Servicio de aplicación, insumos y RPBI</td>
+                <td className={`px-3 py-1.5 ${der}`}>
+                  {cobra ? dinero(r.logistica.total) : <span className="font-semibold text-brand-accent">Incluido en el precio por dosis</span>}
+                </td>
+              </tr>
+            )}
             <tr className="bg-brand-dark text-white">
-              <td className="px-3 py-2.5 text-[13px] font-bold">Total de la campaña</td>
+              <td className="px-3 py-2.5 text-[13px] font-bold">
+                {sinServicio ? 'Total de la venta' : 'Total de la campaña'}
+              </td>
               <td className={`px-3 py-2.5 text-[13px] font-bold ${der}`}>{dinero(r.total)}</td>
             </tr>
             <tr>
@@ -446,29 +584,44 @@ export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDe
 
       {/* ---------------- 6. Condiciones ---------------- */}
       <div className="break-inside-avoid">
-        <Seccion n={6} titulo="Condiciones" />
+        <Seccion n={sinServicio ? 4 : 6} titulo="Condiciones" />
         <ul className="ml-4 list-disc space-y-1 text-[9.5px] text-slate-500">
           <li>
             Cotización vigente por {DIAS_VIGENCIA} días naturales. El precio del biológico está sujeto a
             disponibilidad del laboratorio.
           </li>
-          {!cobra && (
+          {!sinServicio && !cobra && (
             <li>
               El personal de enfermería, el traslado, los insumos y el manejo de RPBI van incluidos sin
               costo adicional.
             </li>
           )}
-          <li>
-            Los residuos peligrosos biológico-infecciosos se manejan conforme a la NOM-087-SEMARNAT-SSA1-2002,
-            con recolección por empresa autorizada.
-          </li>
+          {/* Sin jornada de aplicación no se generan residuos: la NOM-087 no
+              aplica y no puede ofrecerse un manejo que no se va a prestar. */}
+          {!sinServicio && (
+            <li>
+              Los residuos peligrosos biológico-infecciosos se manejan conforme a la NOM-087-SEMARNAT-SSA1-2002,
+              con recolección por empresa autorizada.
+            </li>
+          )}
+          {sinServicio && (
+            <>
+              <li>
+                Esta cotización no incluye la aplicación de las dosis. El cliente es responsable de
+                la conservación del biológico a partir de la entrega.
+              </li>
+              {env?.leyendaVigencia && <li>{env.leyendaVigencia}</li>}
+            </>
+          )}
           {cotizacion.pago && (
             <li>
               Condiciones de pago: <strong className="text-brand-dark">{cotizacion.pago}</strong>.
             </li>
           )}
           <li>El pago con tarjeta causa un cargo adicional por comisión bancaria.</li>
-          <li>Las jornadas se programan de común acuerdo con al menos 5 días hábiles de anticipación.</li>
+          {!sinServicio && (
+            <li>Las jornadas se programan de común acuerdo con al menos 5 días hábiles de anticipación.</li>
+          )}
         </ul>
       </div>
 

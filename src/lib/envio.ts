@@ -36,6 +36,10 @@ export interface Envio {
    * un efecto de cada render.
    */
   tarifaSugerida: number | null;
+  /** Paquetería y servicio de esa tarifa. Sale impreso en la cotización. */
+  servicioSugerido: string | null;
+  /** Hora en que se consultó el flete. Sale impresa en las condiciones. */
+  leyendaVigencia: string | null;
   /** Caja elegida a mano cuando el producto no tiene capacidad documentada. */
   cajaManual: 'caja3' | 'caja4' | 'caja6' | null;
 }
@@ -68,6 +72,8 @@ export const envioNuevo = (): Envio => ({
   destino: { postalCode: '', state: '', city: '', district: '' },
   montoCapturado: null,
   tarifaSugerida: null,
+  servicioSugerido: null,
+  leyendaVigencia: null,
   cajaManual: null,
 });
 
@@ -105,6 +111,9 @@ export function envioSaneado(guardado: Partial<Envio> | undefined): Envio {
     kilometros: typeof guardado.kilometros === 'number' ? guardado.kilometros : null,
     montoCapturado: typeof guardado.montoCapturado === 'number' ? guardado.montoCapturado : null,
     tarifaSugerida: typeof guardado.tarifaSugerida === 'number' ? guardado.tarifaSugerida : null,
+    servicioSugerido:
+      typeof guardado.servicioSugerido === 'string' ? guardado.servicioSugerido : null,
+    leyendaVigencia: typeof guardado.leyendaVigencia === 'string' ? guardado.leyendaVigencia : null,
   };
 }
 
