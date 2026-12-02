@@ -1,0 +1,176 @@
+// ---------------------------------------------------------------------------
+// Consulta de flete. Corre en el servidor, nunca en el navegador.
+//
+// Esta funcion existe por una sola razon de seguridad: el token de la
+// paqueteria no puede viajar al navegador. Si la consulta se hiciera desde
+// React, el token quedaria dentro del paquete que descarga cualquier visitante
+// y con el se pueden generar guias a nombre de Grupo Leucotec. Por eso el
+// token vive aqui, en una variable de entorno del servidor, y el navegador
+// solo recibe precios ya filtrados.
+//
+// Lo que decide que se ofrece y que no vive en src/lib/fleteEnvia.ts, que se
+// prueba sin red. Aqui solo se habla con la paqueteria.
+// ---------------------------------------------------------------------------
+
+import { CAJAS_CALIFICADAS, cajaParaPedido } from '../src/lib/empaquesEnvio';
+import { evaluaOpciones, mejorOpcion } from '../src/lib/fleteEnvia';
+import type { TarifaCruda } from '../src/lib/fleteEnvia';
+
+/** Las tres que usa Leucotec, mas Paquetexpress, que en la prueba salio mas barata. */
+const PAQUETERIAS = ['dhl', 'estafeta', 'fedex', 'paquetexpress'];
+
+interface Domicilio {
+  postalCode: string;
+  state: string;
+  city: string;
+  district: string;
+  street?: string;
+  number?: string;
+}
+
+interface Peticion {
+  origen: Domicilio;
+  destino: Domicilio;
+  vacuna: string;
+  piezas: number;
+  /** true cuando va por paqueteria: descarta la Caja 3. */
+  porPaqueteria: boolean;
+  /** Para forzar una caja en vez de dejar que se elija sola. */
+  caja?: 'caja3' | 'caja4' | 'caja6';
+  paqueterias?: string[];
+}
+
+function error(mensaje: string, codigo = 400): Response {
+  return new Response(JSON.stringify({ error: mensaje }), {
+    status: codigo,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function domicilioValido(d: unknown): d is Domicilio {
+  if (!d || typeof d !== 'object') return false;
+  const c = d as Record<string, unknown>;
+  return ['postalCode', 'state', 'city', 'district'].every(
+    (k) => typeof c[k] === 'string' && (c[k] as string).trim().length > 0,
+  );
+}
+
+export default async function handler(request: Request): Promise<Response> {
+  if (request.method !== 'POST') return error('Usa POST.', 405);
+
+  const token = process.env.ENVIA_TOKEN;
+  const base = process.env.ENVIA_BASE_URL || 'https://api.envia.com';
+  if (!token) return error('Falta configurar el token de la paqueteria.', 500);
+
+  let cuerpo: Peticion;
+  try {
+    cuerpo = (await request.json()) as Peticion;
+  } catch {
+    return error('El cuerpo de la peticion no es JSON valido.');
+  }
+
+  if (!domicilioValido(cuerpo.origen) || !domicilioValido(cuerpo.destino)) {
+    return error('Origen y destino necesitan codigo postal, estado, ciudad y colonia.');
+  }
+  if (!Number.isInteger(cuerpo.piezas) || cuerpo.piezas < 1) {
+    return error('Las piezas deben ser un entero mayor que cero.');
+  }
+
+  const caja = cuerpo.caja
+    ? CAJAS_CALIFICADAS[cuerpo.caja]
+    : cajaParaPedido(cuerpo.vacuna, cuerpo.piezas, cuerpo.porPaqueteria);
+
+  if (!caja) {
+    return error(
+      `No hay una sola caja que alcance para ${cuerpo.piezas} piezas de ${cuerpo.vacuna}. ` +
+        'Ese pedido tiene que partirse en varias cajas y esa regla todavia no esta definida.',
+      422,
+    );
+  }
+  if (cuerpo.porPaqueteria && !caja.aptaParaPaqueteria) {
+    return error(
+      `La ${caja.nombre} no se puede mandar por paqueteria: solo sostiene la cadena de frio ` +
+        `${caja.horasCadenaFrio} horas.`,
+      422,
+    );
+  }
+
+  const paqueteria = (c: string) => ({
+    origin: { country: 'MX', name: 'Origen', ...cuerpo.origen },
+    destination: { country: 'MX', name: 'Destino', ...cuerpo.destino },
+    packages: [
+      {
+        content: caja.nombre,
+        amount: 1,
+        type: 'box',
+        weight: caja.pesoKg,
+        weightUnit: 'KG',
+        lengthUnit: 'CM',
+        insurance: 0,
+        declaredValue: 0,
+        dimensions: { length: caja.largoCm, width: caja.anchoCm, height: caja.altoCm },
+      },
+    ],
+    shipment: { carrier: c },
+    settings: { currency: 'MXN' },
+  });
+
+  const consultadas = cuerpo.paqueterias?.length ? cuerpo.paqueterias : PAQUETERIAS;
+
+  const respuestas = await Promise.allSettled(
+    consultadas.map(async (c) => {
+      const r = await fetch(`${base}/ship/rate/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(paqueteria(c)),
+      });
+      const cuerpoRespuesta = (await r.json()) as {
+        data?: TarifaCruda[];
+        error?: { message?: string };
+      };
+      return { paqueteria: c, ...cuerpoRespuesta };
+    }),
+  );
+
+  const tarifas: TarifaCruda[] = [];
+  const sinRespuesta: { paqueteria: string; motivo: string }[] = [];
+
+  respuestas.forEach((r, i) => {
+    const nombre = consultadas[i];
+    if (r.status === 'rejected') {
+      // No se filtra el detalle del fallo: puede traer encabezados con el token.
+      sinRespuesta.push({ paqueteria: nombre, motivo: 'No se pudo consultar.' });
+      return;
+    }
+    if (r.value.data?.length) {
+      tarifas.push(...r.value.data);
+      return;
+    }
+    sinRespuesta.push({
+      paqueteria: nombre,
+      motivo: r.value.error?.message || 'No devolvio tarifas para este envio.',
+    });
+  });
+
+  const evaluacion = evaluaOpciones(tarifas, caja);
+
+  return new Response(
+    JSON.stringify({
+      caja: {
+        nombre: caja.nombre,
+        precioVenta: caja.precioVenta,
+        horasCadenaFrio: caja.horasCadenaFrio,
+        pesoKg: caja.pesoKg,
+        medidasCm: [caja.largoCm, caja.anchoCm, caja.altoCm],
+      },
+      sugerida: mejorOpcion(evaluacion),
+      viables: evaluacion.viables,
+      descartadas: evaluacion.descartadas,
+      sinRespuesta,
+    }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } },
+  );
+}
