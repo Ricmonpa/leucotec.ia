@@ -176,12 +176,24 @@ function textoContenedor(h) {
     '  ·  sostiene la cadena de frio ' + caja.horas + ' horas';
 }
 
-/** Refresca el contenedor y, si el envio es local, el flete por kilometro. */
+/**
+ * Refresca el contenedor y, si el envio es local, el flete por kilometro.
+ *
+ * Al volver a campaña se limpia TODO el bloque. Si no, un flete consultado
+ * para una venta anterior se queda escrito en pantalla: no llega a la
+ * cotizacion impresa, pero el vendedor lo lee como si fuera de la cotizacion
+ * que tiene enfrente.
+ */
 function actualizarEnvio() {
   var h = hojaCotizador();
   h.getRange(CELDA_CONTENEDOR).setValue(textoContenedor(h));
 
-  if (!esVentaSinServicio(h)) return;
+  if (!esVentaSinServicio(h)) {
+    h.getRange(CELDA_FLETE).clearContent();
+    h.getRange(CELDA_VIGENCIA).clearContent();
+    return;
+  }
+
   var modo = String(h.getRange(CELDA_MODO).getValue() || '').trim();
   if (modo !== MODOS[0]) return;
 
