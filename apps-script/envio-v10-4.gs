@@ -17,6 +17,12 @@
 
 // Celdas del bloque. Se declaran juntas porque protegerHoja tiene que saber
 // cuales son capturables y cuales no.
+// Fila 48, no 46: la 46 es el CLIENTE y la 47 el numero de empleados. Las
+// tres son verdes y se parecen, y escribir en la equivocada le borraria al
+// vendedor el nombre del cliente que tiene capturado.
+var CELDA_COSTO_DIA_ETIQUETA = 'A48';
+var CELDA_COSTO_DIA = 'B48';
+
 var CELDA_TIPO = 'B55';
 var CELDA_MODO = 'B56';
 var CELDA_KM = 'B57';
@@ -222,10 +228,10 @@ function textoContenedor(h) {
  */
 function marcarCostoDiaSegunTipo(h) {
   var sinServicio = esVentaSinServicio(h);
-  h.getRange('A46').setValue(
+  h.getRange(CELDA_COSTO_DIA_ETIQUETA).setValue(
     sinServicio ? 'COSTO DIA / EMPLEADO (no aplica)' : 'COSTO DIA / EMPLEADO'
   );
-  h.getRange('B46')
+  h.getRange(CELDA_COSTO_DIA)
     .setBackground(sinServicio ? '#F3F3F3' : VERDE)
     .setFontColor(sinServicio ? '#999999' : '#000000');
 }
