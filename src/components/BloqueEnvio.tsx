@@ -1,9 +1,13 @@
 // ---------------------------------------------------------------------------
 // Envío de la venta sin servicio de aplicación.
 //
-// Dos caminos, los de Leucotec: dentro de 20 km va con transporte propio a
-// $25 por kilómetro de ida; más lejos va por paquetería. En los dos casos la
+// Tres caminos, los de Leucotec: dentro de 20 km va con transporte propio a
+// $25 por kilómetro de ida; más lejos va por paquetería. En los dos la
 // mercancía viaja en una caja calificada que se le cobra al cliente.
+//
+// El tercero es ese mismo local pero sin contenedor, para cuando Leucotec
+// entrega en mano con su hielera y se la lleva de regreso: no hay caja que
+// vender. No existe el equivalente foráneo, y es a propósito.
 //
 // La celda de captura manual nunca se esconde. El automático propone; el
 // vendedor decide.
@@ -15,12 +19,15 @@ import { CAJAS_CALIFICADAS, cajaParaProducto, vacunaDeCatalogo } from '../lib/em
 import type { CajaCalificada } from '../lib/empaquesEnvio';
 import { RADIO_LOCAL_KM, TARIFA_LOCAL_POR_KM, fleteLocal } from '../lib/fleteLocal';
 import {
+  MODOS_ENVIO,
   ORIGEN_ALMACEN,
   consultarFlete,
   esFallo,
+  llevaContenedor,
   montoFlete,
   origenConfigurado,
   type Envio,
+  type ModoEnvio,
   type RespuestaFlete,
 } from '../lib/envio';
 import { Field } from './ui/Field';
@@ -34,6 +41,12 @@ const dinero = (n: number) =>
 
 type ClaveCaja = 'caja3' | 'caja4' | 'caja6';
 const CLAVES_CAJA: ClaveCaja[] = ['caja3', 'caja4', 'caja6'];
+
+const ETIQUETA_MODO: Record<ModoEnvio, string> = {
+  local: `Local, hasta ${RADIO_LOCAL_KM} km`,
+  localSinContenedor: 'Local, sin contenedor',
+  foraneo: 'Foráneo, por paquetería',
+};
 
 interface Props {
   envio: Envio;
@@ -51,11 +64,17 @@ export function BloqueEnvio({ envio, setEnvio, producto, piezas }: Props) {
   const [verDescartadas, setVerDescartadas] = useState(false);
 
   const foraneo = envio.modo === 'foraneo';
+  const conContenedor = llevaContenedor(envio.modo);
   const cajaAutomatica = cajaParaProducto(producto, piezas, foraneo);
-  const caja: CajaCalificada | null = envio.cajaManual
-    ? CAJAS_CALIFICADAS[envio.cajaManual]
-    : cajaAutomatica;
-  const sinCapacidad = !cajaAutomatica && !!producto && vacunaDeCatalogo(producto) === null;
+  // Sin contenedor no hay caja ni cuando el vendedor eligio una a mano antes
+  // de cambiar de modo: lo que manda es el modo, no un residuo del borrador.
+  const caja: CajaCalificada | null = !conContenedor
+    ? null
+    : envio.cajaManual
+      ? CAJAS_CALIFICADAS[envio.cajaManual]
+      : cajaAutomatica;
+  const sinCapacidad =
+    conContenedor && !cajaAutomatica && !!producto && vacunaDeCatalogo(producto) === null;
 
   const local = fleteLocal(envio.kilometros);
   const automatico = foraneo
@@ -106,7 +125,7 @@ export function BloqueEnvio({ envio, setEnvio, producto, piezas }: Props) {
     <div className="space-y-5">
       {/* ------- Local o foráneo ------- */}
       <div className="flex flex-wrap gap-2">
-        {(['local', 'foraneo'] as const).map((m) => (
+        {MODOS_ENVIO.map((m) => (
           <button
             key={m}
             type="button"
@@ -117,12 +136,24 @@ export function BloqueEnvio({ envio, setEnvio, producto, piezas }: Props) {
                 : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
             }`}
           >
-            {m === 'local' ? `Local, hasta ${RADIO_LOCAL_KM} km` : 'Foráneo, por paquetería'}
+            {ETIQUETA_MODO[m]}
           </button>
         ))}
       </div>
 
       {/* ------- Contenedor ------- */}
+      {!conContenedor ? (
+        <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-4">
+          <p className="flex items-center gap-2 text-sm font-bold text-brand-dark">
+            <Box className="h-4 w-4 text-brand-secondary" /> Sin contenedor
+          </p>
+          <p className="mt-2 text-xs text-slate-500">
+            Leucotec entrega en mano con su propia hielera y la recupera. No se le cobra caja al
+            cliente. Sólo disponible en entregas locales: por paquetería el biológico viaja solo y
+            la caja calificada es lo único que sostiene la cadena de frío.
+          </p>
+        </div>
+      ) : (
       <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-4">
         <p className="flex items-center gap-2 text-sm font-bold text-brand-dark">
           <Box className="h-4 w-4 text-brand-secondary" /> Contenedor
@@ -184,6 +215,7 @@ export function BloqueEnvio({ envio, setEnvio, producto, piezas }: Props) {
           )}
         </div>
       </div>
+      )}
 
       {/* ------- Local: kilómetros ------- */}
       {!foraneo && (
@@ -361,12 +393,21 @@ export function BloqueEnvio({ envio, setEnvio, producto, piezas }: Props) {
 
       {/* ------- Total del envío ------- */}
       <div className="rounded-xl bg-brand-dark px-4 py-3 text-white">
-        <p className="text-[11px] uppercase tracking-widest text-white/60">Envío y contenedor</p>
+        <p className="text-[11px] uppercase tracking-widest text-white/60">
+          {conContenedor ? 'Envío y contenedor' : 'Envío'}
+        </p>
         <p className="mt-0.5 text-2xl font-extrabold tabular-nums">
           {montoFinal === null && !caja ? '—' : dinero((montoFinal ?? 0) + (caja?.precioVenta ?? 0))}
         </p>
         <p className="text-xs text-white/60">
-          {caja ? `${caja.nombre} ${dinero(caja.precioVenta)}` : 'Sin contenedor'}
+          {/* Sin caja hay dos razones distintas y antes las dos decian lo
+              mismo: el vendedor no sabia si no se cobra caja o si falta
+              elegirla. */}
+          {caja
+            ? `${caja.nombre} ${dinero(caja.precioVenta)}`
+            : conContenedor
+              ? 'Falta elegir la caja'
+              : 'Sin contenedor'}
           {montoFinal !== null ? ` + flete ${dinero(montoFinal)}` : ' · falta el flete'}
         </p>
       </div>

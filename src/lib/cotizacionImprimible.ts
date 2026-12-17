@@ -22,6 +22,25 @@ import {
   type ResultadoSimulacion,
   type Sede,
 } from './calculations';
+import type { ModoEnvio } from './envio';
+
+/**
+ * El modo viaja en la liga como una sola letra, que es lo que la hace corta.
+ * Las ligas viejas sólo conocen "l" y "f"; cualquier cosa que no sea una
+ * letra conocida cae en local, que es el modo con el que arranca todo.
+ */
+const LETRA_MODO: Record<ModoEnvio, string> = {
+  local: 'l',
+  localSinContenedor: 's',
+  foraneo: 'f',
+};
+
+const modoDeLetra = (letra: unknown): ModoEnvio => {
+  const par = (Object.entries(LETRA_MODO) as [ModoEnvio, string][]).find(
+    ([, l]) => l === letra,
+  );
+  return par ? par[0] : 'local';
+};
 
 /** Un renglón de biológico, tal cual lo capturó el vendedor. */
 export interface LineaCotizacion {
@@ -64,7 +83,7 @@ export type TipoCotizacion = 'campana' | 'producto';
 
 /** Lo que de la venta sin servicio sale impreso. */
 export interface EnvioImprimible {
-  modo: 'local' | 'foraneo';
+  modo: ModoEnvio;
   /** Sólo en local, y sólo de ida. */
   kilometros?: number;
   contenedor?: { nombre: string; precioVenta: number; horasCadenaFrio: number };
@@ -270,7 +289,7 @@ export function codificarCotizacion(c: CotizacionImprimible): string {
     ...(c.envio
       ? {
           ev: [
-            c.envio.modo === 'foraneo' ? 'f' : 'l',
+            LETRA_MODO[c.envio.modo],
             c.envio.kilometros ?? 0,
             c.envio.contenedor?.nombre ?? '',
             c.envio.contenedor?.precioVenta ?? 0,
@@ -335,7 +354,7 @@ export function leerCotizacionImprimible(
     ...(carga.ev
       ? {
           envio: {
-            modo: carga.ev[0] === 'f' ? ('foraneo' as const) : ('local' as const),
+            modo: modoDeLetra(carga.ev[0]),
             ...(num(carga.ev[1]) > 0 ? { kilometros: num(carga.ev[1]) } : {}),
             ...(carga.ev[2]
               ? {

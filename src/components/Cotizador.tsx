@@ -46,7 +46,13 @@ import { revisarMargenCotizacion, type EstadoMargen } from '../lib/cotizador';
 import { cerrarSesion, leerSesion, type Sesion } from '../lib/sesion';
 import { EntradaCotizador } from './EntradaCotizador';
 import { MAX_SEDES } from '../hooks/useRoiCalculator';
-import { envioNuevo, envioSaneado, montoFlete, type Envio } from '../lib/envio';
+import {
+  envioNuevo,
+  envioSaneado,
+  llevaContenedor,
+  montoFlete,
+  type Envio,
+} from '../lib/envio';
 import { CAJAS_CALIFICADAS, cajaParaProducto } from '../lib/empaquesEnvio';
 import { BloqueEnvio } from './BloqueEnvio';
 
@@ -303,9 +309,17 @@ function CotizadorInterno({ sesion, onSalir }: { sesion: Sesion; onSalir: () => 
   // que el vendedor esta cotizando. Si mas adelante hace falta mezclar
   // productos en un mismo envio, se elige la caja a mano.
   const primeraLinea = b.lineas.find((l) => l.producto) ?? b.lineas[0];
-  const cajaEnvio = envio.cajaManual
-    ? CAJAS_CALIFICADAS[envio.cajaManual]
-    : cajaParaProducto(primeraLinea?.producto ?? '', primeraLinea?.dosis ?? 0, envio.modo === 'foraneo');
+  // En el modo sin contenedor no se cobra caja, aunque el borrador traiga una
+  // elegida a mano de antes de cambiar de modo.
+  const cajaEnvio = !llevaContenedor(envio.modo)
+    ? null
+    : envio.cajaManual
+      ? CAJAS_CALIFICADAS[envio.cajaManual]
+      : cajaParaProducto(
+          primeraLinea?.producto ?? '',
+          primeraLinea?.dosis ?? 0,
+          envio.modo === 'foraneo',
+        );
   const flete = montoFlete(envio);
 
   const { folio } = b;
@@ -558,18 +572,23 @@ function CotizadorInterno({ sesion, onSalir }: { sesion: Sesion; onSalir: () => 
                   <option value="Crédito">Crédito</option>
                 </select>
               </div>
-              <div className="sm:col-span-3">
-                <Field
-                  verde
-                  type="number"
-                  label="Costo de un día de ausencia"
-                  prefix="$"
-                  min={0}
-                  value={b.costoDia ?? 0}
-                  hint="Sueldo diario con carga social. Sólo lo usa la propuesta de retorno; si lo dejas en 0 se usa una referencia de $1,300."
-                  onChange={(v) => cambiar((x) => ({ ...x, costoDia: v }))}
-                />
-              </div>
+              {/* En la venta sin servicio nadie se ausenta de nada: no hay
+                  campaña ni propuesta de retorno. Pedirlo confundia al
+                  vendedor (Beatriz Robles, 17 de diciembre de 2026). */}
+              {!ventaSinServicio && (
+                <div className="sm:col-span-3">
+                  <Field
+                    verde
+                    type="number"
+                    label="Costo de un día de ausencia"
+                    prefix="$"
+                    min={0}
+                    value={b.costoDia ?? 0}
+                    hint="Sueldo diario con carga social. Sólo lo usa la propuesta de retorno; si lo dejas en 0 se usa una referencia de $1,300."
+                    onChange={(v) => cambiar((x) => ({ ...x, costoDia: v }))}
+                  />
+                </div>
+              )}
               <div className="sm:col-span-3">
                 <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Tu nombre
@@ -800,13 +819,9 @@ function CotizadorInterno({ sesion, onSalir }: { sesion: Sesion; onSalir: () => 
                 <p className="text-[11px] uppercase tracking-widest text-white/60">
                   {ventaSinServicio ? 'Precio total de la venta' : 'Precio total de la campaña'}
                 </p>
-                <p className="mt-1 text-3xl font-extrabold tabular-nums">
-                  {dinero(
-                    ventaSinServicio
-                      ? r.total + (cajaEnvio?.precioVenta ?? 0) + (flete ?? 0)
-                      : r.total,
-                  )}
-                </p>
+                {/* r.total ya trae el contenedor y el flete adentro: sumarlos
+                    otra vez le enseñaba al vendedor un precio inflado. */}
+                <p className="mt-1 text-3xl font-extrabold tabular-nums">{dinero(r.total)}</p>
                 <p className="mt-1 text-xs text-white/60">
                   {cotizacion.cliente || 'Sin cliente'} · {formatNumber(r.dosisTotales)} dosis
                 </p>
@@ -835,9 +850,9 @@ function CotizadorInterno({ sesion, onSalir }: { sesion: Sesion; onSalir: () => 
               <div className="border-t border-white/10 px-5 py-3 text-xs text-white/70">
                 {ventaSinServicio ? (
                   <>
-                    Biológico <strong className="text-white">{dinero(r.total)}</strong>
-                    {cajaEnvio && <> · contenedor <strong className="text-white">{dinero(cajaEnvio.precioVenta)}</strong></>}
-                    {flete !== null && <> · flete <strong className="text-white">{dinero(flete)}</strong></>}
+                    Biológico <strong className="text-white">{dinero(r.subtotalBiologicos)}</strong>
+                    {r.contenedor > 0 && <> · contenedor <strong className="text-white">{dinero(r.contenedor)}</strong></>}
+                    {flete !== null && <> · flete <strong className="text-white">{dinero(r.flete)}</strong></>}
                     <span className="block text-[10px] text-white/50">
                       Sin servicio de aplicación: no se cobran enfermería, traslados ni insumos, y
                       el contenedor y el flete sí van como cargo aparte.
@@ -922,6 +937,7 @@ function CotizadorInterno({ sesion, onSalir }: { sesion: Sesion; onSalir: () => 
               <Printer className="h-5 w-5" />
               Imprimir cotización
             </button>
+            {!ventaSinServicio && (
             <button
               type="button"
               onClick={verRetorno}
@@ -931,6 +947,7 @@ function CotizadorInterno({ sesion, onSalir }: { sesion: Sesion; onSalir: () => 
               <TrendingUp className="h-5 w-5" />
               Ver retorno de la inversión
             </button>
+            )}
             {!listaParaImprimir && (
               <p className="text-center text-xs text-slate-400">Elige al menos una vacuna con dosis.</p>
             )}

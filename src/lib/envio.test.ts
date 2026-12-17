@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { envioNuevo, envioSaneado, montoFlete, type Envio } from './envio';
+import {
+  envioNuevo,
+  envioSaneado,
+  esLocal,
+  llevaContenedor,
+  montoFlete,
+  type Envio,
+} from './envio';
 
 const envio = (cambios: Partial<Envio>): Envio => ({ ...envioNuevo(), ...cambios });
 
@@ -52,5 +59,43 @@ describe('borradores guardados en el navegador', () => {
 
   it('sin nada guardado arranca en blanco', () => {
     expect(envioSaneado(undefined)).toEqual(envioNuevo());
+  });
+});
+
+describe('entrega local sin contenedor', () => {
+  // Pedido por el equipo de Leucotec el 17 de diciembre de 2026: cuando
+  // BISERMA entrega directo lleva su propia hielera y se la trae de regreso,
+  // asi que no hay caja que cobrarle al cliente.
+  it('cobra los kilometros igual que el local normal', () => {
+    expect(montoFlete(envio({ modo: 'localSinContenedor', kilometros: 12 }))).toBe(300);
+  });
+
+  it('sale del radio igual que el local normal', () => {
+    expect(montoFlete(envio({ modo: 'localSinContenedor', kilometros: 25 }))).toBeNull();
+  });
+
+  it('es un modo local, no uno de paqueteria', () => {
+    expect(esLocal('localSinContenedor')).toBe(true);
+    expect(esLocal('local')).toBe(true);
+    expect(esLocal('foraneo')).toBe(false);
+  });
+
+  it('es el unico modo que no vende caja', () => {
+    expect(llevaContenedor('localSinContenedor')).toBe(false);
+    expect(llevaContenedor('local')).toBe(true);
+    // No hay foraneo sin contenedor a proposito: en paqueteria la caja
+    // calificada es lo unico que sostiene la cadena de frio.
+    expect(llevaContenedor('foraneo')).toBe(true);
+  });
+
+  it('sobrevive a un borrador guardado', () => {
+    const e = envioSaneado({ modo: 'localSinContenedor', kilometros: 8 });
+    expect(e.modo).toBe('localSinContenedor');
+    expect(montoFlete(e)).toBe(200);
+  });
+
+  it('un modo que ya no existe cae en local, no revienta', () => {
+    const viejo = { modo: 'aereo', kilometros: 8 } as unknown as Partial<Envio>;
+    expect(envioSaneado(viejo).modo).toBe('local');
   });
 });

@@ -91,6 +91,46 @@ describe('el enlace de la cotizacion', () => {
     expect(vuelta!.envio?.flete).toBe(300);
   });
 
+  it('el total no cuenta dos veces el flete ni el contenedor', () => {
+    // El panel del vendedor sumaba contenedor y flete encima de un total que
+    // ya los traia, y le enseñaba un precio inflado (2 de diciembre de 2026).
+    const r = resumirCotizacion({
+      ...venta(),
+      envio: {
+        modo: 'local',
+        kilometros: 10,
+        contenedor: { nombre: 'Caja 4', precioVenta: 644.62, horasCadenaFrio: 48 },
+        flete: 250,
+      },
+    });
+    expect(r.total).toBeCloseTo(r.subtotalBiologicos + 644.62 + 250, 2);
+    expect(r.contenedor).toBe(644.62);
+    expect(r.flete).toBe(250);
+  });
+
+  it('la entrega local sin contenedor viaja en el enlace', () => {
+    const ida: CotizacionImprimible = {
+      ...venta(),
+      envio: { modo: 'localSinContenedor', kilometros: 9, flete: 225 },
+    };
+    const vuelta = leerCotizacionImprimible(`?c=${codificarCotizacion(ida)}`);
+    expect(vuelta!.envio?.modo).toBe('localSinContenedor');
+    expect(vuelta!.envio?.kilometros).toBe(9);
+    expect(vuelta!.envio?.contenedor).toBeUndefined();
+    expect(resumirCotizacion(vuelta!).contenedor).toBe(0);
+  });
+
+  it('un enlace viejo, de cuando el modo solo tenia dos letras, sigue abriendo', () => {
+    // Las cotizaciones que ya se le mandaron a un cliente tienen que seguir
+    // abriendo: la liga es el documento.
+    const ida: CotizacionImprimible = {
+      ...venta(),
+      envio: { modo: 'local', kilometros: 12, flete: 300 },
+    };
+    const vuelta = leerCotizacionImprimible(`?c=${codificarCotizacion(ida)}`);
+    expect(vuelta!.envio?.modo).toBe('local');
+  });
+
   it('un enlace de campaña sigue leyendose igual que antes', () => {
     const vuelta = leerCotizacionImprimible(`?c=${codificarCotizacion(base())}`);
     expect(vuelta!.tipo).toBeUndefined();

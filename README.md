@@ -280,14 +280,34 @@ Sólo se sugiere `0`. El reloj de la cadena de frío empieza al **cerrar la caja
 
 Esto importa más de lo que parece **porque los nombres no avisan**. Paquetexpress devuelve tres servicios llamados idénticamente *"Paquetexpress Standard"*: $211 puerta a puerta, $209 que obliga a Leucotec a llevarla y $232 que obliga al cliente a recogerla. En pantalla el vendedor no podría distinguirlos.
 
-### Local y foráneo
+### Lo que la venta sin servicio apaga de la campaña
 
-| | Local | Foráneo |
-|---|---|---|
-| Hasta | 20 km | más de 20 km |
-| Quién lo lleva | Transporte propio de Leucotec | DHL, Estafeta, FedEx o Paquetexpress |
-| Cómo se cobra | $25 por kilómetro, **sólo ida** | Tarifa consultada, o capturada a mano |
-| De dónde salen los km | **Los captura el vendedor** | — |
+Este modo no es una campaña con menos renglones: es otra venta. Arrastrar piezas de la campaña hacia ella no es cosmético, **rompe los números**. Lo reportó Beatriz Robles el 17 de diciembre de 2026 — *"ajustar los márgenes ya que solo son envíos de biológicos, salen todos negativos derivado a que se consideran para campaña"*— y tenía razón por partida doble.
+
+| Pieza | En campaña | En venta sin servicio | Por qué |
+|---|---|---|---|
+| Logística en el costo (`F15`) | `=N42` | **0** | Enfermeras, viáticos e insumos de aplicación no existen en esta venta. Cargarlos al costo hundía el margen a negativo **siempre**, no a veces |
+| Costo de un día de ausencia (`B46`) | Se captura | **Se apaga y se marca "no aplica"** | Mide lo que cuesta que un empleado falte. Aquí nadie falta de nada |
+| Retorno de la inversión (`B52` y el botón web) | Enlace al simulador | **No se ofrece** | El retorno se calcula con las ausencias que evita la campaña. Sin campaña, el número sería inventado |
+| Semáforo de dosis por sede (`I17`) | Se exige que cuadren | **Se omite** | No hay sedes. La hoja se quedaba clavada en *"revisar dosis por sede"* para siempre |
+
+**El valor no se borra, se apaga.** `B46` conserva lo capturado y sólo cambia de color y de etiqueta: el vendedor puede volver a campaña en el mismo minuto sin recapturar nada.
+
+> **El margen se mide sobre el biológico, no sobre el envío.** El costo de compra de las cajas calificadas **no existe en ningún lado del libro** — no está en `Costos` ni en `Insumos` —, y el flete es un paso a través. Meterlos al margen con un costo inventado daría un número más bonito y más falso. Cuando Leucotec entregue el costo de las cajas, entran los dos lados de la resta; mientras tanto, el margen dice la verdad sobre lo único cuyo costo se conoce.
+
+### Local, local sin contenedor y foráneo
+
+| | Local | Local sin contenedor | Foráneo |
+|---|---|---|---|
+| Hasta | 20 km | 20 km | más de 20 km |
+| Quién lo lleva | Transporte propio de Leucotec | Transporte propio de Leucotec | DHL, Estafeta, FedEx o Paquetexpress |
+| Cómo se cobra | $25 por kilómetro, **sólo ida** | $25 por kilómetro, **sólo ida** | Tarifa consultada, o capturada a mano |
+| Contenedor | Caja calificada, se le vende al cliente | **Ninguno** | Caja calificada, se le vende al cliente |
+| De dónde salen los km | **Los captura el vendedor** | **Los captura el vendedor** | — |
+
+**Por qué existe el modo sin contenedor.** Cuando Leucotec entrega en mano dentro de la ciudad lleva su propia hielera y se la trae de regreso. Cobrarle al cliente una caja calificada sería cobrarle algo que no se lleva. Lo pidió el equipo el **17 de diciembre de 2026**: *"Agregar sin contenedor para los casos de entregas locales, en las que BISERMA realiza la entrega de forma directa."*
+
+> **No hay foráneo sin contenedor, y es a propósito.** En paquetería el biológico viaja solo, sin nadie que lo vigile, y la caja calificada es lo único que sostiene la cadena de frío. Permitirlo sería dejar que un vendedor mande vacuna a echarse a perder para ahorrarse un renglón. Si alguien pide esa combinación, la respuesta es no.
 
 Pasado el radio, `fleteLocal` no cobra más caro: devuelve que **no aplica**, porque ese envío no es un local costoso sino uno de paquetería y se calcula de otra forma.
 
@@ -349,7 +369,7 @@ Su archivo convertido a Sheets **sin reconstruir nada**. De la fila 1 a la 42 es
 - **Filas 45–48:** datos del cliente.
 - **Fila 50:** botón **IMPRIMIR COTIZACION** (`COTIZACIONURL`).
 - **Fila 52:** enlace al simulador de ROI (`ENLACEROI`).
-- **Filas 54–62:** bloque de **venta sin servicio** — tipo de cotización, local o foráneo, kilómetros, código postal, contenedor, flete y detalle.
+- **Filas 54–62:** bloque de **venta sin servicio** — tipo de cotización, modo de envío (local, local sin contenedor o foráneo), kilómetros, código postal, contenedor, flete y detalle.
 - **Menú** *Leucotec*: *Cotización nueva*, *Actualizar contenedor y envío*, *Consultar flete de paquetería* y *Conectar con el simulador*, que rearma los bloques sin borrar lo capturado y aplica el candado.
 
 Si el bloque de envío no convence, **se borra y la hoja queda como estaba**: nada de lo que Martin usa a diario depende de él.
@@ -400,7 +420,7 @@ JSON codificado en base64 URL-safe. Se descartó un formato con separadores porq
   "ev": ["f", 0, "Caja 4", 644.62, 48, 211,
          "Paquetexpress Standard, 1-2 días",
          "Flete cotizado el 2 de diciembre de 2026 a las 11:02 h. …"]
-  //      modo (l/f), kilómetros, contenedor, su precio, sus horas de
+  //      modo (l/s/f), kilómetros, contenedor, su precio, sus horas de
   //      cadena de frío, flete, servicio de paquetería y leyenda de vigencia
 }
 ```
@@ -495,7 +515,11 @@ npm test                                # 64 pruebas
 **Esperando respuesta de Leucotec**
 - [ ] **Confirmar las horas de cadena de frío**: 24, 48 y 82.9. Venían en la primera versión de la lámina de cajas y la nueva ya no las trae. **Todo el filtro depende de ellas.**
 - [ ] ¿La **Caja 3 sí se usa en local**? Nadie lo ha dicho. Hoy se permite, por deducción: si no sirve para paquetería pero existe y tiene precio, algo tiene que estar haciendo.
-- [ ] Qué pasa cuando el pedido **rebasa el máximo de la Caja 6**. Se asume que se parte en varias cajas; `cajaParaPedido` devuelve `null` a propósito en vez de inventar.
+- [ ] **Cajas múltiples en un solo envío.** Lo pidió Beatriz el 17 de diciembre de 2026 y es la limitación más grave que queda: `cajaParaPedido` devuelve `null` en cuanto el pedido rebasa la Caja 6, así que **para un pedido de tamaño normal el módulo no propone nada**. 300 dosis de Comirnaty ya caen ahí. Bloqueado por las dos preguntas de abajo.
+- [ ] **¿Las capacidades son dosis o cajas comerciales?** Comirnaty viene en caja de 10 viales. Si "Caja 6 = 12" son 12 cajas comerciales, 300 dosis salen en 3 cajas; si son 12 dosis, salen en 25. **No se programa con esta duda abierta.**
+- [ ] Al partir el pedido, **¿se llenan cajas grandes y se remata con una chica, o van todas iguales?** Lo decide su almacén.
+- [ ] **El costo de compra de las cajas calificadas.** No está en `Costos` ni en `Insumos`. Sin él, el margen del contenedor no se puede calcular y hoy se mide sólo sobre el biológico.
+- [ ] Cuando la entrega es directa en CDMX, **¿se le cobra kilometraje al cliente o va sin costo?**
 - [ ] Lo que realmente les cobra su **operador logístico**. Dos o tres envíos foráneos recientes con CP, peso, paquetería y monto bastan para calibrar.
 - [ ] Erratas en las tablas de empaque de producto: Transferon no tiene caja para 201–209 unidades y su peso *baja* al pasar de 756; en Colagenart, "14 a 22" y "16 o más" se enciman.
 - [ ] Renglones extra para la cotización (constancias, registro nominal, consentimiento informado…). **Nada se agrega sin confirmación.**
@@ -508,6 +532,8 @@ npm test                                # 64 pruebas
 - [ ] **Login en `/cotizador`** restringido a correos de Leucotec. Hoy cualquiera con el enlace lo abre; no ve costos, pero podría sondear el semáforo.
 - [x] El semáforo web lee costos y margen mínimo de la **copia V10.4 de Martin** (`apps-script/semaforo-web.gs`); el historial sigue en el Sheet construido. Un producto sin costo responde REVISAR.
 - [ ] El catálogo de `/cotizador` trae 21 productos; el Excel de Martin, 35. Faltan pediátricos, rotavirus y hexavalentes.
+- [ ] El bloque de envío **sólo mira el primer renglón** de la cotización. Si se cotizan dos vacunas, la segunda no existe para el contenedor. Se resuelve junto con las cajas múltiples.
+- [ ] `actualizarEnvio` **no corre solo**: no hay `onEdit`. El vendedor tiene que usar el menú después de cambiar el tipo o el modo. Un disparador simple no puede hacer `UrlFetch` y corre como quien edita, así que se dejó manual a propósito.
 
 **Técnica**
 - [ ] **Dos proyectos de Vercel sobre el mismo repositorio.** Cada push despliega los dos; un día alguien va a probar en uno mientras el cliente ve el otro.

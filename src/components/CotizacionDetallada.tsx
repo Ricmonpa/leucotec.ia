@@ -26,6 +26,7 @@ import {
   resumirCotizacion,
   type CotizacionImprimible,
 } from '../lib/cotizacionImprimible';
+import { llevaContenedor } from '../lib/envio';
 import { INSUMOS_APLICACION, MANEJO_RPBI, cantidadInsumo, rendimientoDe, unidadDe } from '../lib/insumosCatalogo';
 
 interface CotizacionDetalladaProps {
@@ -100,6 +101,10 @@ export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDe
   // contenedor y el flete, que en la campania no existen.
   const sinServicio = r.ventaSinServicio;
   const env = cotizacion.envio;
+  // Entrega en mano con la hielera de Leucotec: no hay caja que cobrar. Es
+  // distinto de "todavia no se sabe que caja le toca", y el cliente tiene que
+  // poder distinguirlo al leer la cotizacion.
+  const sinContenedor = !!env && !llevaContenedor(env.modo);
   const cobra = cotizacion.cobrarLogistica;
   const hoy = new Date();
   const vence = new Date(hoy);
@@ -189,7 +194,10 @@ export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDe
         <Dato etiqueta={plural(r.lineas.length, 'Vacuna', 'Vacunas')} valor={String(r.lineas.length)} />
         {sinServicio ? (
           <>
-            <Dato etiqueta="Contenedor" valor={env?.contenedor?.nombre ?? '—'} />
+            <Dato
+              etiqueta="Contenedor"
+              valor={sinContenedor ? 'No aplica' : (env?.contenedor?.nombre ?? '—')}
+            />
             <Dato etiqueta="Envío" valor={env?.modo === 'foraneo' ? 'Foráneo' : 'Local'} />
             <Dato etiqueta="Flete" valor={r.flete > 0 ? dinero(r.flete) : '—'} />
           </>
@@ -207,7 +215,9 @@ export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDe
           Venta de <strong className="text-brand-dark">{formatNumber(r.dosisTotales)} dosis</strong> de{' '}
           {enLista(productos)} para <strong className="text-brand-dark">{cliente}</strong>, sin servicio
           de aplicación.{' '}
-          {env?.contenedor ? (
+          {sinContenedor ? (
+            'Esta cotización no incluye contenedor: el equipo de red fría es propiedad de Grupo Leucotec y el personal lo recupera al terminar la entrega.'
+          ) : env?.contenedor ? (
             <>
               El biológico viaja en la{' '}
               <strong className="text-brand-dark">{env.contenedor.nombre}</strong>, un contenedor
@@ -478,7 +488,7 @@ export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDe
         <>
           <Seccion
             n={3}
-            titulo="Contenedor y envío"
+            titulo={sinContenedor ? 'Envío' : 'Contenedor y envío'}
             nota="Transporte del biológico en cadena de frío controlada"
           />
           <table className="w-full border-collapse">
@@ -519,7 +529,7 @@ export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDe
               </tr>
               <tr className="bg-slate-50">
                 <td className="px-2 py-2 font-bold text-brand-dark" colSpan={2}>
-                  Contenedor y envío
+                  {sinContenedor ? 'Envío' : 'Contenedor y envío'}
                 </td>
                 <td className={`px-2 py-2 font-bold text-brand-dark ${der}`}>
                   {dinero(r.contenedor + r.flete)}
@@ -528,8 +538,9 @@ export function CotizacionDetallada({ cotizacion, className = '' }: CotizacionDe
             </tbody>
           </table>
           <p className="mt-2 text-[9px] leading-snug text-slate-400">
-            El contenedor no es retornable: queda en poder del cliente. La vigencia de la cadena de
-            frío corre a partir del cierre del contenedor en el almacén.
+            {sinContenedor
+              ? 'La entrega se realiza con equipo de red fría propiedad de Grupo Leucotec, que el personal recupera al terminar la entrega. No se transfiere contenedor al cliente.'
+              : 'El contenedor no es retornable: queda en poder del cliente. La vigencia de la cadena de frío corre a partir del cierre del contenedor en el almacén.'}
           </p>
         </>
       )}

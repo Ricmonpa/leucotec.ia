@@ -26,7 +26,13 @@ var CELDA_FLETE = 'B60';
 var CELDA_VIGENCIA = 'B61';
 
 var TIPOS = ['Campaña con aplicación', 'Venta sin servicio'];
-var MODOS = ['Local', 'Foráneo'];
+// El tercer modo se agrega AL FINAL a proposito: hay codigo que lee MODOS[0]
+// y MODOS[1], y las hojas que ya estan en uso tienen esos dos valores
+// escritos en B56. Meterlo en medio los recorreria.
+var MODOS = ['Local', 'Foráneo', 'Local sin contenedor'];
+var MODO_LOCAL = MODOS[0];
+var MODO_FORANEO = MODOS[1];
+var MODO_SIN_CONTENEDOR = MODOS[2];
 
 // Transporte propio de Leucotec. Martin, 1 de diciembre de 2026: "25 por km,
 // solo ida, y el radio es hasta los 20km", "Despues de 20 es paqueteria".
@@ -142,6 +148,31 @@ function primerRenglon(h) {
   return null;
 }
 
+/** El modo de envio capturado en B56. */
+function modoEnvio(h) {
+  return String(h.getRange(CELDA_MODO).getValue() || '').trim();
+}
+
+/** True si el envio va por paqueteria. */
+function esForaneo(h) {
+  return modoEnvio(h) === MODO_FORANEO;
+}
+
+/**
+ * True si en este modo se le vende una caja calificada al cliente.
+ *
+ * Pedido por el equipo de Leucotec el 17 de diciembre de 2026: cuando BISERMA
+ * entrega directo en la ciudad lleva su propia hielera y se la trae de
+ * regreso, asi que cobrarle al cliente una caja calificada seria cobrarle
+ * algo que no se lleva.
+ *
+ * No hay foraneo sin contenedor y es a proposito: en paqueteria el biologico
+ * viaja solo y la caja es lo unico que sostiene la cadena de frio.
+ */
+function llevaContenedor(h) {
+  return modoEnvio(h) !== MODO_SIN_CONTENEDOR;
+}
+
 /** True si la hoja esta cotizando venta sin servicio de aplicacion. */
 function esVentaSinServicio(h) {
   return String(h.getRange(CELDA_TIPO).getValue() || '').trim() === TIPOS[1];
@@ -149,10 +180,10 @@ function esVentaSinServicio(h) {
 
 /** La caja que le toca al pedido capturado, o null. */
 function cajaDelPedido(h) {
+  if (!llevaContenedor(h)) return null;
   var renglon = primerRenglon(h);
   if (!renglon) return null;
-  var foraneo = String(h.getRange(CELDA_MODO).getValue() || '').trim() === MODOS[1];
-  return cajaParaPedido(vacunaDeDescripcion(renglon.descripcion), renglon.dosis, foraneo);
+  return cajaParaPedido(vacunaDeDescripcion(renglon.descripcion), renglon.dosis, esForaneo(h));
 }
 
 /**
@@ -162,6 +193,9 @@ function cajaDelPedido(h) {
  */
 function textoContenedor(h) {
   if (!esVentaSinServicio(h)) return '';
+  if (!llevaContenedor(h)) {
+    return 'No aplica  ·  Leucotec entrega en mano con su propio equipo de red frio y lo recupera';
+  }
   var renglon = primerRenglon(h);
   if (!renglon) return 'Captura una vacuna con dosis';
   var vacuna = vacunaDeDescripcion(renglon.descripcion);
@@ -177,6 +211,26 @@ function textoContenedor(h) {
 }
 
 /**
+ * El costo de un dia de ausencia solo tiene sentido en la campaña: mide lo
+ * que le cuesta a la empresa que un empleado falte, y es la base del retorno
+ * de la inversion. En una venta de biologico sin aplicacion no hay nada que
+ * evitar, y pedirlo confundia al vendedor (Beatriz Robles, 17 de diciembre de
+ * 2026).
+ *
+ * No se borra el valor: el vendedor puede volver a campaña en el mismo
+ * minuto y no tiene por que volver a capturarlo. Se marca y se apaga.
+ */
+function marcarCostoDiaSegunTipo(h) {
+  var sinServicio = esVentaSinServicio(h);
+  h.getRange('A46').setValue(
+    sinServicio ? 'COSTO DIA / EMPLEADO (no aplica)' : 'COSTO DIA / EMPLEADO'
+  );
+  h.getRange('B46')
+    .setBackground(sinServicio ? '#F3F3F3' : VERDE)
+    .setFontColor(sinServicio ? '#999999' : '#000000');
+}
+
+/**
  * Refresca el contenedor y, si el envio es local, el flete por kilometro.
  *
  * Al volver a campaña se limpia TODO el bloque. Si no, un flete consultado
@@ -187,6 +241,7 @@ function textoContenedor(h) {
 function actualizarEnvio() {
   var h = hojaCotizador();
   h.getRange(CELDA_CONTENEDOR).setValue(textoContenedor(h));
+  marcarCostoDiaSegunTipo(h);
 
   if (!esVentaSinServicio(h)) {
     h.getRange(CELDA_FLETE).clearContent();
@@ -194,8 +249,9 @@ function actualizarEnvio() {
     return;
   }
 
-  var modo = String(h.getRange(CELDA_MODO).getValue() || '').trim();
-  if (modo !== MODOS[0]) return;
+  // Los dos modos locales cobran los mismos kilometros: lo unico que cambia
+  // entre ellos es si se vende caja.
+  if (esForaneo(h)) return;
 
   var km = Number(h.getRange(CELDA_KM).getValue()) || 0;
   var monto = fleteLocal(km);
@@ -233,8 +289,8 @@ function consultarFlete() {
     ui.alert('Esta cotizacion es de campaña con aplicacion. El flete solo aplica en la venta sin servicio.');
     return;
   }
-  if (String(h.getRange(CELDA_MODO).getValue() || '').trim() !== MODOS[1]) {
-    ui.alert('El envio esta marcado como Local. Captura los kilometros; la consulta a paqueterias es para los foraneos.');
+  if (!esForaneo(h)) {
+    ui.alert('El envio esta marcado como ' + modoEnvio(h) + '. Captura los kilometros; la consulta a paqueterias es para los foraneos.');
     return;
   }
   var cp = String(h.getRange(CELDA_CP).getValue() || '').trim();
@@ -334,14 +390,16 @@ function consultarFlete() {
 function datosEnvio(h) {
   if (!esVentaSinServicio(h)) return null;
 
-  var foraneo = String(h.getRange(CELDA_MODO).getValue() || '').trim() === MODOS[1];
+  var foraneo = esForaneo(h);
   var caja = cajaDelPedido(h);
   var km = foraneo ? 0 : (Number(h.getRange(CELDA_KM).getValue()) || 0);
   var flete = Number(h.getRange(CELDA_FLETE).getValue()) || 0;
   var vigencia = String(h.getRange(CELDA_VIGENCIA).getValue() || '').trim();
 
   return [
-    foraneo ? 'f' : 'l',
+    // Una letra por modo. Tiene que coincidir con LETRA_MODO del simulador:
+    // de aqui sale la liga que abre la cotizacion impresa.
+    foraneo ? 'f' : (llevaContenedor(h) ? 'l' : 's'),
     km,
     caja ? caja.nombre : '',
     caja ? caja.precio : 0,
@@ -383,7 +441,7 @@ function prepararEnvio() {
   h.getRange(CELDA_TIPO).setValue(capturado[0][0] || TIPOS[0])
     .setDataValidation(SpreadsheetApp.newDataValidation()
       .requireValueInList(TIPOS, true).setAllowInvalid(false).build());
-  h.getRange(CELDA_MODO).setValue(capturado[1][0] || MODOS[0])
+  h.getRange(CELDA_MODO).setValue(capturado[1][0] || MODO_LOCAL)
     .setDataValidation(SpreadsheetApp.newDataValidation()
       .requireValueInList(MODOS, true).setAllowInvalid(false).build());
   h.getRange(CELDA_KM).setValue(capturado[2][0] || 0);

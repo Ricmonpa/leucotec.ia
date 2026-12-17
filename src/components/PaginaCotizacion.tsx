@@ -53,7 +53,13 @@ export function PaginaCotizacion() {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {/* La propuesta de retorno lee el mismo enlace: mismo folio, mismos
-                renglones. Se manda al cliente junto con la cotización. */}
+                renglones. Se manda al cliente junto con la cotización.
+
+                En la venta sin servicio no se ofrece: el retorno se calcula
+                con los dias de ausencia que evita la campaña, y aqui no hay
+                campaña que evite nada. El boton invitaba a mandarle al cliente
+                un numero inventado. */}
+            {cotizacion.tipo !== 'producto' && (
             <a
               href={`/propuesta${window.location.search}`}
               target="_blank"
@@ -63,6 +69,7 @@ export function PaginaCotizacion() {
               <TrendingUp className="h-4 w-4" />
               <span className="hidden sm:inline">Ver retorno de la inversión</span>
             </a>
+            )}
             <button
               type="button"
               onClick={() => window.print()}

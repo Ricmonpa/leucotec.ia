@@ -19,9 +19,37 @@ export interface DestinoForaneo {
   district: string;
 }
 
+/**
+ * Cómo sale el envío.
+ *
+ * `local` y `localSinContenedor` son el mismo transporte propio y cobran los
+ * mismos kilómetros; lo único que cambia es que en el segundo no se vende
+ * caja. Eso pasa cuando Leucotec entrega en mano dentro de la ciudad: lleva
+ * su propia hielera y se la trae de regreso, así que cobrarle al cliente una
+ * caja calificada sería cobrarle algo que no se lleva.
+ *
+ * No existe un foráneo sin contenedor a propósito. En paquetería el biológico
+ * viaja solo, sin nadie que lo vigile, y la caja calificada es lo único que
+ * sostiene la cadena de frío. Permitirlo sería dejar que un vendedor mande
+ * vacuna a echarse a perder para ahorrarse el renglón.
+ *
+ * Pedido por el equipo de Leucotec el 17 de diciembre de 2026: "Agregar sin
+ * contenedor para los casos de entregas locales, en las que BISERMA realiza
+ * la entrega de forma directa".
+ */
+export type ModoEnvio = 'local' | 'localSinContenedor' | 'foraneo';
+
+export const MODOS_ENVIO: ModoEnvio[] = ['local', 'localSinContenedor', 'foraneo'];
+
+/** Los dos modos que van con transporte propio y se cobran por kilómetro. */
+export const esLocal = (modo: ModoEnvio): boolean => modo !== 'foraneo';
+
+/** Si en este modo se le vende una caja calificada al cliente. */
+export const llevaContenedor = (modo: ModoEnvio): boolean => modo !== 'localSinContenedor';
+
 export interface Envio {
   /** Dentro del radio de 20 km va con transporte propio; más lejos, paquetería. */
-  modo: 'local' | 'foraneo';
+  modo: ModoEnvio;
   /** Los captura el vendedor. null mientras no lo haya hecho. */
   kilometros: number | null;
   destino: DestinoForaneo;
@@ -87,7 +115,7 @@ export const envioNuevo = (): Envio => ({
  */
 export function montoFlete(envio: Envio): number | null {
   if (typeof envio.montoCapturado === 'number') return envio.montoCapturado;
-  if (envio.modo === 'local') {
+  if (esLocal(envio.modo)) {
     const local = fleteLocal(envio.kilometros);
     return local.aplica ? local.monto : null;
   }
@@ -108,6 +136,11 @@ export function envioSaneado(guardado: Partial<Envio> | undefined): Envio {
     ...base,
     ...guardado,
     destino: { ...base.destino, ...(guardado.destino ?? {}) },
+    // Un borrador viejo puede traer un modo que ya no existe, o cualquier cosa
+    // si alguien editó el almacenamiento del navegador a mano.
+    modo: MODOS_ENVIO.includes(guardado.modo as ModoEnvio)
+      ? (guardado.modo as ModoEnvio)
+      : base.modo,
     kilometros: typeof guardado.kilometros === 'number' ? guardado.kilometros : null,
     montoCapturado: typeof guardado.montoCapturado === 'number' ? guardado.montoCapturado : null,
     tarifaSugerida: typeof guardado.tarifaSugerida === 'number' ? guardado.tarifaSugerida : null,

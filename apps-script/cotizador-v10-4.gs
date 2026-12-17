@@ -313,9 +313,13 @@ function prepararEnlace() {
   h.getRange('A52').setValue('RETORNO DE LA INVERSION').setFontWeight('bold');
   h.getRange('B52:F52').merge();
   h.getRange('B52')
-    .setFormula('=LET(u;COTIZACIONURL(' + deps + ');' +
+    // El retorno se calcula con los dias de ausencia que evita la campaña. En
+    // una venta de biologico sin aplicacion no hay campaña que evite nada, y
+    // ofrecer el boton invitaba a mandarle al cliente un numero inventado.
+    .setFormula('=IF($B$55="' + TIPOS[1] + '";"No aplica en la venta sin servicio";' +
+      'LET(u;COTIZACIONURL(' + deps + ');' +
       'IF(u="";"";IF(LEFT(u;4)<>"http";u;' +
-      'HYPERLINK(SUBSTITUTE(u;"/cotizacion?";"/propuesta?");"VER RETORNO DE LA INVERSION"))))')
+      'HYPERLINK(SUBSTITUTE(u;"/cotizacion?";"/propuesta?");"VER RETORNO DE LA INVERSION")))))')
     .setBackground('#1F2A44').setFontColor('#FFFFFF').setFontWeight('bold')
     .setFontSize(11).setHorizontalAlignment('center').setVerticalAlignment('middle');
   h.setRowHeight(52, 30);
@@ -409,11 +413,30 @@ function aplicarRevisionDosis() {
   // 4 decimales para que un margen de exactamente 20% no salga 19.9999%.
   var faltaCosto = 'SUM(K5:K12)>0';
   var unidadMal = 'SUMPRODUCT((I5:I12="CAJA 10")*NOT(ISNUMBER(SEARCH("COMIRNATY Omicron XBB";B5:B12))))>0';
+
+  // La venta sin servicio no tiene sedes, ni jornadas, ni enfermeras. Pedirle
+  // que las dosis cuadren por sede la dejaba clavada en "revisar dosis por
+  // sede" para siempre (Beatriz Robles, 17 de diciembre de 2026).
+  var sinServicio = '$B$55="' + TIPOS[1] + '"';
+
+  // Sin vacunas capturadas el margen es una division entre cero. Antes salia
+  // #DIV/0! y el vendedor no sabia si habia roto algo.
   h.getRange('I17').setFormula(
-    '=IF(' + faltaCosto + ';"falta costo de una vacuna";' +
-    'IF(' + unidadMal + ';"revisar unidad";IF(' + descuadre + ';"revisar dosis por sede";' +
-    'IF(ROUND((H17-F17)/H17;4)>=I2;"ok";"revisar precios"))))'
+    '=IF(H17<=0;"captura las vacunas";' +
+    'IF(' + faltaCosto + ';"falta costo de una vacuna";' +
+    'IF(' + unidadMal + ';"revisar unidad";' +
+    'IF(AND(NOT(' + sinServicio + ');' + descuadre + ');"revisar dosis por sede";' +
+    'IF(ROUND((H17-F17)/H17;4)>=I2;"ok";"revisar precios")))))'
   );
+
+  // La logistica de campaña no puede seguir cargandose al costo cuando lo
+  // unico que se vende es biologico: enfermeras, viaticos e insumos de
+  // aplicacion no existen en esa venta, y dejarlos dentro hundia el margen
+  // hasta ponerlo en negativo siempre (Beatriz Robles, 17 de diciembre de
+  // 2026). El contenedor y el flete tampoco entran en el margen: su costo de
+  // compra no vive en este libro, asi que el margen se mide sobre el
+  // biologico, que es lo unico de lo que si se conoce el costo.
+  h.getRange('F15').setFormula('=IF(' + sinServicio + ';0;N42)');
 
   // Las celdas de dosis por sede se pintan de rojo mientras no cuadren, para
   // que el vendedor vea donde esta el problema.
